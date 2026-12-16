@@ -39,9 +39,9 @@ __pycache__/
 *.pyo
 
 # --- Motores externos locales y modelos OCR (nunca subir al repo) ---
-engines/
-tools/
-portable-bin/
+/engines/
+/tools/
+/portable-bin/
 ffmpeg*
 ffprobe*
 ffplay*
