@@ -1,0 +1,153 @@
+# ==============================================================================
+# .gitignore estricto — Conversor Universal
+# Política: CERO dependencias, CERO compilados, CERO motores externos,
+# CERO archivos multimedia de prueba y CERO uso de Git LFS.
+# ==============================================================================
+
+# --- Artefactos de compilación y empaquetado (.NET / Avalonia / Windows) ---
+bin/
+obj/
+dist/
+build/
+out/
+release/
+publish/
+*.exe
+*.msi
+*.msix
+*.dll
+*.pdb
+*.nupkg
+*.snupkg
+*.appx
+*.appxbundle
+TestResults/
+coverage/
+
+# --- Node / JS / TypeScript / Tauri / Rust / Python ---
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/
+target/
+src-tauri/target/
+src-tauri/gen/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# --- Motores externos locales y modelos OCR (nunca subir al repo) ---
+engines/
+tools/
+portable-bin/
+ffmpeg*
+ffprobe*
+ffplay*
+magick*
+qpdf*
+gs*
+gswin64c*
+gswin32c*
+tesseract*
+libreoffice*
+soffice*
+pandoc*
+7z*
+pdftoppm*
+pdfimages*
+pdfinfo*
+pdftotext*
+ebook-convert*
+*.traineddata
+
+# --- Archivos multimedia, documentos de prueba, comprimidos y cachés ---
+samples/
+test-files/
+tmp/
+temp/
+.cache/
+*.log
+*.tmp
+*.bak
+*.swp
+
+# Vídeo y audio de prueba
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.avi
+*.wmv
+*.flv
+*.ts
+*.m4v
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.aiff
+*.alac
+*.wma
+
+# Documentos, PDFs, ebooks y RAW/gráficos pesados de prueba
+*.pdf
+*.docx
+*.doc
+*.rtf
+*.xlsx
+*.xls
+*.pptx
+*.ppt
+*.odt
+*.ods
+*.odp
+*.epub
+*.mobi
+*.azw3
+*.fb2
+*.psd
+*.dng
+*.cr2
+*.nef
+*.arw
+*.tiff
+*.tif
+*.heic
+*.heif
+*.avif
+
+# Archivos comprimidos
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.bz2
+*.xz
+*.zst
+
+# --- Excepciones explícitas para assets fuente ligeros de UI ---
+!src/**/Assets/*.svg
+!src/**/Assets/*.ttf
+!src/**/Assets/*.woff2
+!src/**/Assets/*.otf
+!docs/assets/*.png
+
+# --- Configuración local de usuario, IDE y sistema operativo ---
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+*.DotSettings.user
+Thumbs.db
+Desktop.ini
+.DS_Store
+.env
+.env.local
