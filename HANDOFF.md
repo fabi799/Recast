@@ -1,42 +1,44 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** Fase 0 — Gobernanza inicial, auditoría del entorno y propuestas de diseño/stack  
+**Fase actual:** Fase 1 (`v0.2.0`) completada — Lista para iniciar Fase 2 (`v0.3.0`)  
 **Rama activa:** `dev`  
-**Estado:** En pausa voluntaria esperando aprobación del usuario (dirección visual + stack técnico).
+**Estado:** Compilable a `.exe` portable, 24/24 pruebas xUnit aprobadas, smoke test del `.exe` verificado.
 
 ---
 
 ## 1. Qué está terminado
-- Repositorio Git inicializado en `e:\Projectos\Conversor Universal` con rama principal `main` y rama de trabajo `dev`.
-- Creado `.gitignore` estricto desde el primer commit (sin dependencias, sin compilados, sin motores externos, sin archivos multimedia de prueba, cero Git LFS).
-- Creados los archivos de gobernanza y especificación en raíz:
-  - `AGENTS.md` (reglas operativas, gobernanza Git/cuota, convenciones y principios).
-  - `PROJECT_SPEC.md` (especificación viva, mapa de formatos/motores, 3 propuestas visuales con HEX AA/AAA, arquitectura de carpetas y plan por fases).
-  - `HANDOFF.md` (este documento, con tabla de puntos de retorno).
-- Auditoría real del entorno Windows completada:
-  - Instalado: `Git 2.56.1`, `.NET SDK 10.0.404` (`Microsoft.WindowsDesktop.App 10.0.15`), `Edge WebView2 Runtime`, `winget v1.30.320`.
-  - No instalado: `Node.js`, `Rust`/`Cargo`, `Visual Studio C++ Build Tools` (MSVC) ni motores externos de conversión.
-- Checkpoint inicial etiquetado como `v0.1.0` en `main` y rama `dev` creada desde ese punto.
+- **Fase 0 (`v0.1.0`):**
+  - Repositorio Git (`main` + `dev`), `.gitignore` estricto (cero binarios/dependencias/LFS), `AGENTS.md`, `PROJECT_SPEC.md` y `HANDOFF.md`.
+- **Fase 1 (`v0.2.0`) — Decisiones aprobadas + Esqueleto compilable:**
+  - Aprobados por el usuario: **Dirección visual Propuesta 3 («Estudio Grafito / Sala de Montaje»)** y **Stack Opción A (C# / .NET 10 + Avalonia UI 11.3.24)**.
+  - Añadida e implementada la nueva funcionalidad solicitada: **Autoactualización integrada desde Git** (`ConversorUniversal.Core/Updates` + pestaña «Actualizaciones Git»).
+  - Solución `.NET 10` (`ConversorUniversal.sln`) con separación estricta `Core` / `App` / `Tests`:
+    - `Settings`: configuración persistente JSON (`%LOCALAPPDATA%\ConversorUniversal\settings.json` o modo portable con `portable.flag`).
+    - `Paths`: soporte de rutas largas Windows (`\\?\`, `\\?\UNC\...`), sanitización Unicode, resolvedor de salida con los 3 modos (`Fija` + subcarpetas formato/fecha, `Misma que el original`, `Puntual del lote`), política anticolisión no destructiva (`Renombrar (1)` por defecto, nunca sobrescribe el original de entrada) y `WatchFolderService` con debounce.
+    - `Engines`: `ProcessRunner` seguro con `ArgumentList`, catálogo de 11 motores locales, `EngineDiscoveryService` (`bin/` portable → `PATH` → rutas Windows) e instalación en 1 clic vía `winget`.
+    - `Updates`: `SemanticVersionComparer` y `GitSelfUpdateService` (modos `GitLocalBuild` y `GitHubRelease`, comprobación bajo demanda con `CheckOnStartup = false` por defecto, bloqueo si hay trabajos en cola o working tree sucio, staging + backup previo + script de swap atómico y reversión a backups locales).
+    - `App`: interfaz Avalonia `11.3.24` fiel al sistema **Estudio Grafito** (`#141413` / `#1E1E1C` / `#282825`, acento ámbar latón `#E09F3E`, texto `#F2F1EC`, LEDs sólidos `6px` sin glow, cero azul/neón), barra superior persistente I/O, Drag & Drop nativo de archivos/carpetas, 5 vistas (`Convertidor`, `Suite PDF`, `Flujos`, `Motores`, `Actualizaciones`) y cajón inferior plegable de registro técnico.
+  - Scripts PowerShell en `scripts/`: `dev.ps1`, `check.ps1`, `build-portable.ps1`, `build-installer.ps1`.
+  - Verificación completa: `scripts/check.ps1` (0 errores, 0 advertencias, **24/24 pruebas xUnit correctas**), `scripts/build-portable.ps1` (`dist/portable/ConversorUniversal.exe`, 25.63 MB) y smoke test de arranque correcto.
 
 ---
 
 ## 2. Qué queda pendiente
-1. **Aprobación del usuario (bloqueante antes de escribir código):**
-   - Elegir dirección visual (Propuesta 1 «Taller Braun», Propuesta 2 «Prensa Editorial» o Propuesta 3 «Estudio Grafito», más posibles ajustes).
-   - Confirmar stack técnico: **Opción A (C# / .NET 10 + Avalonia UI 11)** o **Opción B (Tauri v2 tras instalar Node.js + Rust + VS C++ Build Tools)**.
-2. **Fase 1 (`v0.2.0`):** Actualizar `AGENTS.md` y `PROJECT_SPEC.md` con las decisiones aprobadas, inicializar el proyecto compilable en `dev`, implementar tokens de diseño, navegación, barra persistente de rutas I/O, *Watch Folder*, política anticolisión y pestaña «Motores» con detección + `winget`.
+- **Fase 2 (`v0.3.0`) — Cola concurrente, detección real por magic bytes/MIME y Convertidor Nativo + Multimedia:**
+  - Módulo `Detection` (magic bytes/MIME sin depender solo de la extensión).
+  - Módulo `Queue` (cola concurrente con progreso individual/global, pausa/cancelación, abrir destino y visor de comando + log por trabajo).
+  - Convertidor nativo 100 % sin binarios externos para **Datos estructurados** (`JSON`, `YAML`, `TOML`, `XML`, `CSV`/`TSV`).
+  - Wrappers de **Archivos comprimidos** (`7z`), **Imágenes/RAW/SVG** (`ImageMagick`), **Vídeo y Audio** (`FFmpeg` con remux `-c copy`, extracción de audio y subtítulos).
+- **Fases 3–6 (`v0.4.0` → `v1.0.0`):** Documentos/Ebooks, Suite PDF completa (Organizar, Optimizar/OCR, A/Desde PDF, Editar, Seguridad/Censura real/Comparar) y Flujos de trabajo encadenados.
 
 ---
 
-## 3. Decisiones técnicas tomadas en Fase 0
-- **Rama por defecto:** Aunque la configuración global de Git del equipo tenía `init.defaultbranch=master`, el repo se inicializó explícitamente con `git init -b main`.
-- **Identidad Git local temporal:** Como `user.name` y `user.email` no estaban configurados globalmente en Git, se configuró una identidad temporal **solo a nivel local de este repositorio** (`Conversor Universal Dev` / `dev@local.invalid`) para poder registrar el commit inicial. El usuario deberá actualizarla con su nombre y correo real antes de hacer `git push` a un remoto:
-  ```powershell
-  git config user.name "Tu Nombre"
-  git config user.email "tu@email.com"
-  ```
-- **Alternativa de stack documentada:** Siguiendo la Sección 3 del encargo, al detectar la ausencia de Rust, Node.js y MSVC Build Tools en el equipo (y la presencia de `.NET 10 SDK` listo para compilar `.exe`), se presenta **C# / .NET 10 + Avalonia UI 11** como Opción A recomendada, manteniendo **Tauri v2** como Opción B si el usuario prefiere instalar sus prerrequisitos.
+## 3. Decisiones técnicas tomadas
+- **Avalonia `11.3.24` + `Avalonia.Fonts.Inter` + `CommunityToolkit.Mvvm 8.4.2`:** versión estable y homogénea en `.NET 10`, con `AvaloniaUseCompiledBindingsByDefault=true` y `<longPathAware>true</longPathAware>` en `app.manifest`.
+- **Anulación completa del acento Fluent:** se sobreescribieron `SystemAccentColor` y recursos relacionados en `EstudioGrafito.axaml` con `#E09F3E` para garantizar cero fugas azules.
+- **Autoactualización Git opt-in y atómica:** desactivada al arranque por defecto para preservar el comportamiento offline y ahorrar cuota Git; el reemplazo de binarios se realiza mediante script auxiliar `update-swap.ps1` tras respaldar la versión actual en `%LOCALAPPDATA%\ConversorUniversal\backups\`.
+- **Identidad Git local temporal:** sigue configurada a nivel local del repositorio (`Conversor Universal Dev` / `dev@local.invalid`) hasta que el usuario defina su nombre y correo real antes de hacer `git push`.
 
 ---
 
@@ -44,4 +46,5 @@
 
 | Tag / Checkpoint | Rama | Qué funciona y está verificado en este punto | Cómo volver atrás de forma segura |
 |---|---|---|---|
-| `v0.1.0` | `main` | Gobernanza inicial completa (`.gitignore`, `AGENTS.md`, `PROJECT_SPEC.md`, `HANDOFF.md`), repositorio limpio sin código de app y reglas de ahorro de cuota Git activas. | Inspeccionar: `git checkout v0.1.0`<br>Crear rama limpia desde el punto: `git switch -c recuperacion-v0.1.0 v0.1.0`<br>Restaurar `dev` a este punto: `git checkout dev; git reset --hard v0.1.0` |
+| `v0.1.0` | `main` | Gobernanza inicial completa (`.gitignore`, `AGENTS.md`, `PROJECT_SPEC.md`, `HANDOFF.md`), repositorio limpio sin código de app. | Inspeccionar: `git checkout v0.1.0`<br>Nueva rama: `git switch -c recuperacion-v0.1.0 v0.1.0` |
+| `v0.2.0` | `main` | Fase 1 completa: app Avalonia 11 (.NET 10) con tema **Estudio Grafito**, barra persistente I/O, Watch Folder, Drag & Drop, anticolisión segura, gestor de 11 Motores (`winget`), **Autoactualizador desde Git** con rollback, 24/24 tests xUnit y `.exe` portable compilable y probado. | Inspeccionar: `git checkout v0.2.0`<br>Nueva rama: `git switch -c recuperacion-v0.2.0 v0.2.0`<br>Restaurar `dev`: `git checkout dev; git reset --hard v0.2.0` |

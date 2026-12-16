@@ -1,0 +1,211 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Styles.Resources>
+    <!-- =================================================================== -->
+    <!-- ESTUDIO GRAFITO / SALA DE MONTAJE — Design Tokens Oficiales (HEX)   -->
+    <!-- Carbón neutro cálido, cero azul/morado/neón, cero glow, AA/AAA      -->
+    <!-- =================================================================== -->
+    <Color x:Key="ColorBgCanvas">#141413</Color>
+    <Color x:Key="ColorBgSurface">#1E1E1C</Color>
+    <Color x:Key="ColorBgElevated">#282825</Color>
+    <Color x:Key="ColorBorderDefault">#383834</Color>
+    <Color x:Key="ColorBorderStrong">#52524C</Color>
+    <Color x:Key="ColorTextPrimary">#F2F1EC</Color>
+    <Color x:Key="ColorTextSecondary">#A8A69E</Color>
+
+    <Color x:Key="ColorAccentAmber">#E09F3E</Color>
+    <Color x:Key="ColorAccentAmberHover">#EBB158</Color>
+    <Color x:Key="ColorAccentAmberPressed">#C98B2E</Color>
+    <Color x:Key="ColorAccentAmberText">#141413</Color>
+
+    <Color x:Key="ColorStatusOk">#4ADE80</Color>
+    <Color x:Key="ColorStatusWarn">#FBBF24</Color>
+    <Color x:Key="ColorStatusErr">#F87171</Color>
+    <Color x:Key="ColorStatusInfo">#93C5FD</Color>
+
+    <!-- Anulación de acento Fluent para evitar fugas azules -->
+    <Color x:Key="SystemAccentColor">#E09F3E</Color>
+    <Color x:Key="SystemAccentColorLight1">#EBB158</Color>
+    <Color x:Key="SystemAccentColorLight2">#F0C27A</Color>
+    <Color x:Key="SystemAccentColorDark1">#C98B2E</Color>
+    <Color x:Key="SystemAccentColorDark2">#A87222</Color>
+    <Color x:Key="SystemRegionColor">#141413</Color>
+
+    <!-- Pinceles semánticos -->
+    <SolidColorBrush x:Key="BrushBgCanvas" Color="{StaticResource ColorBgCanvas}" />
+    <SolidColorBrush x:Key="BrushBgSurface" Color="{StaticResource ColorBgSurface}" />
+    <SolidColorBrush x:Key="BrushBgElevated" Color="{StaticResource ColorBgElevated}" />
+    <SolidColorBrush x:Key="BrushBorderDefault" Color="{StaticResource ColorBorderDefault}" />
+    <SolidColorBrush x:Key="BrushBorderStrong" Color="{StaticResource ColorBorderStrong}" />
+    <SolidColorBrush x:Key="BrushTextPrimary" Color="{StaticResource ColorTextPrimary}" />
+    <SolidColorBrush x:Key="BrushTextSecondary" Color="{StaticResource ColorTextSecondary}" />
+    <SolidColorBrush x:Key="BrushAccentAmber" Color="{StaticResource ColorAccentAmber}" />
+    <SolidColorBrush x:Key="BrushAccentAmberHover" Color="{StaticResource ColorAccentAmberHover}" />
+    <SolidColorBrush x:Key="BrushAccentAmberPressed" Color="{StaticResource ColorAccentAmberPressed}" />
+    <SolidColorBrush x:Key="BrushAccentAmberText" Color="{StaticResource ColorAccentAmberText}" />
+    <SolidColorBrush x:Key="BrushStatusOk" Color="{StaticResource ColorStatusOk}" />
+    <SolidColorBrush x:Key="BrushStatusWarn" Color="{StaticResource ColorStatusWarn}" />
+    <SolidColorBrush x:Key="BrushStatusErr" Color="{StaticResource ColorStatusErr}" />
+    <SolidColorBrush x:Key="BrushStatusInfo" Color="{StaticResource ColorStatusInfo}" />
+
+    <!-- Tipografía -->
+    <FontFamily x:Key="FontUi">Inter, Segoe UI, sans-serif</FontFamily>
+    <FontFamily x:Key="FontMono">JetBrains Mono, Cascadia Mono, Consolas, monospace</FontFamily>
+  </Styles.Resources>
+
+  <!-- Ventana base -->
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{StaticResource BrushBgCanvas}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+    <Setter Property="FontFamily" Value="{StaticResource FontUi}" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <Style Selector="TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
+  </Style>
+
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="TextBlock.section-title">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.eyebrow">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.8" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
+  </Style>
+
+  <!-- Paneles táctiles planos con borde 1px -->
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{StaticResource BrushBgSurface}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <Style Selector="Border.elevated">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+
+  <Style Selector="Border.badge">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,2" />
+  </Style>
+
+  <!-- Botón secundario por defecto -->
+  <Style Selector="Button">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#32322E" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderStrong}" />
+  </Style>
+
+  <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#22221F" />
+  </Style>
+
+  <!-- Botón primario Ámbar Latón (contraste AAA #141413 sobre #E09F3E) -->
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{StaticResource BrushAccentAmber}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushAccentAmberText}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushAccentAmber}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrushAccentAmberHover}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushAccentAmberHover}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushAccentAmberText}" />
+  </Style>
+
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrushAccentAmberPressed}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushAccentAmberPressed}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushAccentAmberText}" />
+  </Style>
+
+  <!-- Botón de navegación del rail izquierdo -->
+  <Style Selector="Button.nav-item">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+
+  <Style Selector="Button.nav-item:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+  </Style>
+
+  <Style Selector="Button.nav-item.active">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushAccentAmber}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- Inputs y Combos -->
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="CaretBrush" Value="{StaticResource BrushAccentAmber}" />
+    <Setter Property="SelectionBrush" Value="#5C441E" />
+  </Style>
+
+  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{StaticResource BrushAccentAmber}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="ComboBox">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
+  <Style Selector="CheckBox">
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+  </Style>
+
+</Styles>

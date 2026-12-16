@@ -1,0 +1,143 @@
+using System.Diagnostics;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using ConversorUniversal.App.ViewModels;
+
+namespace ConversorUniversal.App.Views;
+
+public partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DropEvent, OnDrop);
+    }
+
+    private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
+
+    private static void OnDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Contains(DataFormat.File)
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+    }
+
+    private void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (Vm is null) return;
+
+        var items = e.DataTransfer.TryGetFiles();
+        if (items is null) return;
+
+        var paths = items
+            .Select(item => item.TryGetLocalPath())
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Cast<string>()
+            .ToList();
+
+        if (paths.Count > 0)
+        {
+            Vm.AddPaths(paths);
+        }
+    }
+
+    private async void OnBrowseInputFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var folder = await PickFolderAsync("Seleccionar carpeta de entrada predeterminada", Vm.DefaultInputFolder);
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            Vm.DefaultInputFolder = folder;
+        }
+    }
+
+    private async void OnBrowseOutputFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var folder = await PickFolderAsync("Seleccionar carpeta de salida predeterminada", Vm.DefaultOutputFolder);
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            Vm.DefaultOutputFolder = folder;
+        }
+    }
+
+    private async void OnAddFilesClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+
+        IStorageFolder? startFolder = null;
+        if (!string.IsNullOrWhiteSpace(Vm.DefaultInputFolder) && Directory.Exists(Vm.DefaultInputFolder))
+        {
+            startFolder = await StorageProvider.TryGetFolderFromPathAsync(Vm.DefaultInputFolder);
+        }
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Añadir archivos al lote",
+            AllowMultiple = true,
+            SuggestedStartLocation = startFolder
+        });
+
+        var paths = files
+            .Select(f => f.TryGetLocalPath())
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Cast<string>()
+            .ToList();
+
+        if (paths.Count > 0)
+        {
+            Vm.AddPaths(paths);
+        }
+    }
+
+    private void OnOpenOutputFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null || string.IsNullOrWhiteSpace(Vm.DefaultOutputFolder)) return;
+        OpenFolderInExplorer(Vm.DefaultOutputFolder);
+    }
+
+    private void OnOpenPortableBinClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        OpenFolderInExplorer(Vm.EnginesVm.PortableBinPath);
+    }
+
+    private async Task<string?> PickFolderAsync(string title, string? initialPath)
+    {
+        IStorageFolder? startFolder = null;
+        if (!string.IsNullOrWhiteSpace(initialPath) && Directory.Exists(initialPath))
+        {
+            startFolder = await StorageProvider.TryGetFolderFromPathAsync(initialPath);
+        }
+
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            SuggestedStartLocation = startFolder
+        });
+
+        return folders.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    private static void OpenFolderInExplorer(string folderPath)
+    {
+        try
+        {
+            Directory.CreateDirectory(folderPath);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{folderPath}\"",
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore shell launch errors.
+        }
+    }
+}

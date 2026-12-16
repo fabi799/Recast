@@ -5,33 +5,22 @@ Este archivo define las reglas operativas, arquitectura, convenciones y restricc
 ---
 
 ## 1. Propósito y principios no negociables
-- **Producto:** Aplicación de escritorio nativa para Windows compilable a `.exe` (portable y/o instalador NSIS/MSI) que combina un **Convertidor Universal de Archivos** con una **Suite PDF completa al nivel de iLovePDF**, más gestión persistente de rutas de entrada/salida y *Watch Folder*.
-- **100 % Local:** Cero nube, cero telemetría, cero APIs externas, cero envío de archivos a servidores. Toda conversión y operación PDF se ejecuta en la máquina local.
-- **Seguridad y política no destructiva:** Nunca sobrescribir ni borrar los archivos originales del usuario por defecto. La política anticolisión por defecto es renombrar con sufijo secuencial (`archivo (1).ext`); omitir o sobrescribir solo si el usuario lo activa explícitamente.
-- **Rutas de Windows:** Soportar de forma segura rutas largas (`\\?\`), espacios, tildes y caracteres Unicode en todos los módulos y llamadas a subprocesos.
+- **Producto:** Aplicación de escritorio nativa para Windows compilable a `.exe` (portable y/o instalador NSIS/Inno Setup) que combina un **Convertidor Universal de Archivos** con una **Suite PDF completa al nivel de iLovePDF**, gestión persistente de rutas de entrada/salida, *Watch Folder* y **autoactualización integrada desde Git**.
+- **100 % Local en operaciones de usuario:** Cero nube, cero telemetría, cero APIs externas, cero envío de archivos a servidores. Toda conversión y operación PDF se ejecuta exclusivamente en la máquina local.
+- **Autoactualización desde Git (opt-in y segura):** La actualización desde Git es estrictamente bajo demanda del usuario (comprobación al iniciar desactivada por defecto). Nunca sube datos del usuario, bloquea la actualización si hay trabajos activos en cola, verifica working tree limpio en modo repo local, genera backup automático antes del reemplazo atómico y ofrece reversión (*rollback*) en un clic.
+- **Seguridad y política no destructiva:** Nunca sobrescribir ni borrar los archivos originales del usuario por defecto. La política anticolisión por defecto es renombrar con sufijo secuencial (`archivo (1).ext`); omitir o sobrescribir solo si el usuario lo activa explícitamente (y nunca sobrescribir el mismo archivo de entrada).
+- **Rutas de Windows:** Soportar de forma segura rutas largas (`\\?\`), UNC (`\\?\UNC\...`), espacios, tildes y caracteres Unicode en todos los módulos y llamadas a subprocesos.
 
 ---
 
-## 2. Estado del stack técnico y auditoría del entorno
-> **Estado actual:** `PENDIENTE DE APROBACIÓN DEL USUARIO` (Fase 0).
+## 2. Stack técnico aprobado
+> **Estado actual:** `APROBADO POR EL USUARIO` — **Opción A: C# / .NET 10 + Avalonia UI 11**.
 
-Auditoría real del equipo Windows en Fase 0:
-- **Disponible y listo para compilar `.exe` hoy:**
-  - `.NET SDK 10.0.404` (`Microsoft.WindowsDesktop.App 10.0.15`)
-  - `Microsoft Edge WebView2 Runtime`
-  - `winget v1.30.320`
-  - `Git 2.56.1`
-- **No instalado actualmente (requisito de Tauri v2):**
-  - `Node.js` (`node`/`npm`/`pnpm`)
-  - `Rust` (`rustc`/`cargo`)
-  - `Visual Studio C++ Build Tools` (`cl.exe` / MSVC, ~5–6 GB)
-  - Motores externos (`ffmpeg`, `magick`, `qpdf`, `gswin64c`, `soffice`, `pandoc`, `tesseract`, `7z`, `pdftoppm`, `ebook-convert`).
-
-Opciones propuestas al usuario:
-- **Opción A (Recomendada para este entorno):** **C# / .NET 10 + Avalonia UI 11** (MVVM con `CommunityToolkit.Mvvm`, GPU Skia, `.exe` nativo portable/instalador).
-- **Opción B (Stack original):** **Tauri v2 (Rust + React/TypeScript + CSS moderno)**, tras instalar Node.js, Rustup y VS C++ Build Tools vía `winget`.
-
-*Una vez aprobado el stack, esta sección y la sección de comandos se actualizarán con las herramientas exactas.*
+- **Runtime / SDK:** `.NET 10` (`net10.0`, SDK `10.0.404`+)
+- **Interfaz nativa:** **Avalonia UI `11.3.24`** (`Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`), renderizado GPU Skia, bindings compilados activados.
+- **MVVM:** `CommunityToolkit.Mvvm` `8.4.2`
+- **Pruebas automatizadas:** `xUnit` (`Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio`)
+- **Empaquetado Windows:** `dotnet publish -r win-x64 -p:PublishSingleFile=true` (`.exe` portable) + script de instalador Windows (`Inno Setup` / NSIS).
 
 ---
 
@@ -41,7 +30,7 @@ Opciones propuestas al usuario:
    - `dev`: rama de desarrollo activo por fases. **Nunca trabajes directamente sobre `main`.**
 2. **Ahorro de cuota Git/GitHub:**
    - **Cero micro-pushes:** trabajar con commits locales limpios y lógicos en `dev`. Agrupar `git push` únicamente al cerrar un hito verificado o cuando el usuario lo pida explícitamente.
-   - **Integración limpia:** pasar de `dev` a `main` mediante *squash merge* o merge limpio, etiquetar con tag anotado y registrar el punto de retorno en `HANDOFF.md`.
+   - **Integración limpia:** pasar de `dev` a `main` mediante merge limpio (`--no-ff` o *squash merge*), etiquetar con tag anotado y registrar el punto de retorno en `HANDOFF.md`.
    - **Cero Git LFS:** prohibido configurar o usar Git LFS.
    - **Cero CI/CD automático:** no crear workflows de GitHub Actions que se disparen en `push` o `pull_request`. Si en el futuro se añade un workflow de compilación, deberá ser estrictamente manual (`on: workflow_dispatch`).
 3. **`.gitignore` estricto:**
@@ -50,34 +39,41 @@ Opciones propuestas al usuario:
 ---
 
 ## 4. Reglas de diseño y experiencia de usuario (Anti-IA genérico)
-- **Prohibido el aspecto genérico de IA:** nada de fondos azul oscuro con degradados morado/cian neón, nada de resplandores (*glow*), ni tarjetas flotantes sin jerarquía ni estética genérica de plantilla web.
-- **Design tokens obligatorios:** toda la UI debe construirse usando exclusivamente la paleta HEX, contraste AA/AAA, par tipográfico, iconografía y estructura de navegación aprobados en `PROJECT_SPEC.md`.
-- **No empezar código de UI** hasta que el usuario haya aprobado explícitamente la dirección visual y el stack.
+> **Dirección visual aprobada:** **Propuesta 3 — «Estudio Grafito / Sala de Montaje»**.
+
+- **Prohibido el aspecto genérico de IA:** nada de fondos azul oscuro con degradados morado/cian neón, nada de resplandores (*glow*), ni tarjetas flotantes sin jerarquía. Tampoco permitir fugas del azul por defecto de Windows/Fluent en focos o controles.
+- **Design tokens obligatorios (`src/ConversorUniversal.App/Themes/EstudioGrafito.axaml`):**
+  - Canvas `#141413` | Superficie `#1E1E1C` | Elevado `#282825`
+  - Bordes: Default `#383834` | Activo/Fuerte `#52524C`
+  - Texto: Principal `#F2F1EC` (AAA) | Secundario `#A8A69E` (AA/AAA)
+  - Acento único: Ámbar latón `#E09F3E` (texto sobre botón `#141413`)
+  - Semánticos: Éxito `#4ADE80` | Aviso `#FBBF24` | Error `#F87171` | Info `#93C5FD`
+  - Tipografía: UI `Inter` (`tabular-nums`) + Mono `JetBrains Mono, Cascadia Mono, Consolas, monospace`.
+  - Indicadores de estado: puntos LED sólidos de `6px` sin *glow*.
 
 ---
 
 ## 5. Convenciones de arquitectura y código
 - **Separación estricta de capas:**
-  - `Core`: lógica de negocio pura sin dependencias de UI (detección MIME por magic bytes, gestión de rutas, descubrimiento y ejecución de motores, cola concurrente, convertidores, suite PDF y motor de workflows). Totalmente testeable de forma automatizada.
-  - `App`: capa de interfaz, *design tokens*, controles reutilizables y enlace de estado (ViewModels / Stores).
-  - `Tests`: pruebas unitarias y de integración sobre `Core` (sin depender de archivos binarios pesados en Git; generar fixtures sintéticos ligeros en tiempo de test).
-- **Ejecución segura de subprocesos:** pasar siempre argumentos como listas tipadas (`ArgumentList` / `Command::args`), nunca concatenando strings en una shell para evitar fallos con espacios, tildes o inyección de comandos.
-- **Trazabilidad:** cada trabajo en cola debe registrar el comando exacto ejecutado y su salida técnica (`stdout`/`stderr`) para el visor desplegable en la UI.
+  - `src/ConversorUniversal.Core`: lógica de negocio pura sin dependencias de UI (`Settings`, `Paths`, `Engines`, `Updates`, y en fases siguientes `Detection`, `Queue`, `Converters`, `Pdf`, `Workflows`). Totalmente testeable con `xUnit`.
+  - `src/ConversorUniversal.App`: interfaz Avalonia (`Themes`, `ViewModels`, `Views`, `Controls`). Sin lógica pesada en code-behind más allá de diálogos nativos (`StorageProvider`) y Drag & Drop.
+  - `src/ConversorUniversal.Tests`: pruebas unitarias e integración sobre `Core` (generar fixtures sintéticos ligeros en `Path.GetTempPath()` y limpiarlos en `Dispose`).
+- **Ejecución segura de subprocesos:** usar siempre `ProcessRunner` con `ProcessStartInfo.ArgumentList`, nunca concatenando strings en una shell.
+- **Trazabilidad:** registrar el comando exacto ejecutado y su salida técnica (`stdout`/`stderr`) para el visor desplegable en la UI.
 
 ---
 
 ## 6. Comandos de build, verificación y empaquetado
-*(Pendiente de poblar con los comandos exactos al aprobar el stack en Fase 1. Se estandarizarán mediante scripts en `scripts/`)*:
-- `scripts/dev.ps1` — Ejecución en modo desarrollo.
-- `scripts/check.ps1` — Compilación + pruebas + verificación estática.
-- `scripts/build-portable.ps1` — Generación de `.exe` portable en `dist/portable/`.
-- `scripts/build-installer.ps1` — Generación de instalador Windows (NSIS/MSI).
+- **Desarrollo:** `powershell -ExecutionPolicy Bypass -File scripts/dev.ps1` (o `dotnet run --project src/ConversorUniversal.App/ConversorUniversal.App.csproj`)
+- **Compilación + Tests:** `powershell -ExecutionPolicy Bypass -File scripts/check.ps1` (ejecuta `dotnet build -c Release` + `dotnet test -c Release`)
+- **Compilar `.exe` portable:** `powershell -ExecutionPolicy Bypass -File scripts/build-portable.ps1` (añadir `-SelfContained` para incluir el runtime `.NET 10`)
+- **Preparar instalador Windows:** `powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1`
 
 ---
 
 ## 7. Archivos protegidos y mantenimiento obligatorio
 - **Archivos de control en raíz (no eliminar ni desincronizar):**
   - `AGENTS.md`: actualizar si cambian stack, convenciones o comandos.
-  - `PROJECT_SPEC.md`: actualizar cuando se apruebe el diseño/stack o cambie el alcance técnico.
+  - `PROJECT_SPEC.md`: actualizar cuando cambie el alcance técnico o se añadan módulos.
   - `HANDOFF.md`: actualizar **siempre** al cerrar cada fase o sesión, registrando lo terminado, lo pendiente, decisiones tomadas y la tabla de **Puntos de retorno (Checkpoints)**.
   - `.gitignore`: mantener estricto; nunca relajar reglas para subir binarios o dependencias.
