@@ -24,7 +24,7 @@ public enum ConversionRoute
     DocumentLibreOffice = 5,
     DocumentPandoc = 6,
     EbookCalibre = 7,
-    PdfUpcoming = 8
+    PdfFromConverter = 8
 }
 
 public sealed record DetectedFileInfo(

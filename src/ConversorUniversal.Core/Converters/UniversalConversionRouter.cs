@@ -1,6 +1,7 @@
 using ConversorUniversal.Core.Detection;
 using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Paths;
+using ConversorUniversal.Core.Pdf.FromPdf;
 
 namespace ConversorUniversal.Core.Converters;
 
@@ -14,6 +15,7 @@ public sealed class UniversalConversionRouter
     private readonly ImageConverter _imageConverter;
     private readonly VideoAudioConverter _videoAudioConverter;
     private readonly DocumentEbookConverter _documentEbookConverter;
+    private readonly PdfConvertFromService _pdfFromService;
 
     public UniversalConversionRouter(
         FormatDetector? detector = null,
@@ -30,6 +32,7 @@ public sealed class UniversalConversionRouter
         _imageConverter = new ImageConverter(sharedRunner);
         _videoAudioConverter = new VideoAudioConverter(sharedRunner);
         _documentEbookConverter = new DocumentEbookConverter(sharedRunner);
+        _pdfFromService = new PdfConvertFromService(_engineDiscovery, _outputResolver, sharedRunner);
     }
 
     public async Task<ConversionResult> ExecuteAsync(
@@ -111,7 +114,39 @@ public sealed class UniversalConversionRouter
             ConversionRoute.VideoAudioFfmpeg => await _videoAudioConverter.ConvertAsync(request, engineExe, onProgress, onLogLine, cancellationToken).ConfigureAwait(false),
             ConversionRoute.DocumentLibreOffice or ConversionRoute.DocumentPandoc or ConversionRoute.EbookCalibre =>
                 await _documentEbookConverter.ConvertAsync(request, engineExe, onProgress, onLogLine, cancellationToken).ConfigureAwait(false),
+            ConversionRoute.PdfFromConverter =>
+                await DispatchPdfFromRouteAsync(inputFilePath, targetExtension, routingOptions, batchCustomFolder, conversionOptions, cancellationToken).ConfigureAwait(false),
             _ => new ConversionResult(false, false, false, null, "Ruta de conversión no implementada todavía.", string.Empty, string.Empty, TimeSpan.Zero)
         };
+    }
+
+    private async Task<ConversionResult> DispatchPdfFromRouteAsync(
+        string inputPdfPath,
+        string targetExtension,
+        OutputRoutingOptions routingOptions,
+        string? batchCustomFolder,
+        ConversionOptions options,
+        CancellationToken ct)
+    {
+        var ext = targetExtension.TrimStart('.').ToLowerInvariant();
+        var pdfRes = ext switch
+        {
+            "md" => await _pdfFromService.PdfToMarkdownAsync(inputPdfPath, routingOptions, batchCustomFolder, ct).ConfigureAwait(false),
+            "xlsx" => await _pdfFromService.PdfToExcelAsync(inputPdfPath, combinePagesIntoSingleSheet: false, routingOptions, batchCustomFolder, ct).ConfigureAwait(false),
+            "docx" or "pptx" => await _pdfFromService.PdfToOfficeAsync(inputPdfPath, targetExtension, routingOptions, batchCustomFolder, ct).ConfigureAwait(false),
+            "png" => await _pdfFromService.PdfToImagesAsync(inputPdfPath, PdfImageExportMode.RenderPages, PdfImageFormat.Png, 200, options.ImageQuality, false, routingOptions, batchCustomFolder, ct).ConfigureAwait(false),
+            "jpg" => await _pdfFromService.PdfToImagesAsync(inputPdfPath, PdfImageExportMode.RenderPages, PdfImageFormat.Jpg, 200, options.ImageQuality, false, routingOptions, batchCustomFolder, ct).ConfigureAwait(false),
+            _ => new Pdf.PdfOperationResult(false, [], "Destino PDF no soportado.", string.Empty, string.Empty, TimeSpan.Zero)
+        };
+
+        return new ConversionResult(
+            pdfRes.Success,
+            false,
+            false,
+            pdfRes.OutputPaths.FirstOrDefault(),
+            pdfRes.Message,
+            pdfRes.ExecutedCommand,
+            pdfRes.TechnicalLog,
+            pdfRes.Duration);
     }
 }
