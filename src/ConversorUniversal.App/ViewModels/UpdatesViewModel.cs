@@ -17,7 +17,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private readonly Action _requestAppShutdown;
     private UpdateCheckResult? _lastCheck;
 
-    public string CurrentVersion => "v0.3.1";
+    public string CurrentVersion => "v0.3.2";
 
     [ObservableProperty]
     private string _repositoryUrl = string.Empty;
@@ -44,7 +44,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private string _statusMessage = "Pulsa «Buscar actualizaciones» para comprobar el repositorio Git bajo demanda.";
 
     [ObservableProperty]
-    private string _latestVersionDisplay = "v0.3.1";
+    private string _latestVersionDisplay = "v0.3.2";
 
     [ObservableProperty]
     private bool _canApplyUpdate;
