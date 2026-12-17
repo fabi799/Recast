@@ -1,4 +1,5 @@
 using ConversorUniversal.Core.Detection;
+using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.NotesToMarkdown;
 using ConversorUniversal.Core.Workflows;
 using PdfSharp.Drawing;
@@ -330,6 +331,119 @@ public sealed class NotesToMarkdownTests : IDisposable
         Assert.True(sanitized.Steps[0].Parameters.ContainsKey("language"));
         Assert.False(sanitized.Steps[0].Parameters.ContainsKey("apiKey"));
         Assert.False(sanitized.Steps[0].Parameters.ContainsKey("visionApiKey"));
+    }
+
+    [Fact]
+    public void MarkdownAiCleaner_CleanOcrNoise_RemovesGarbageLinesAndFixesDirtyBullets_PreservingFormulasAndCode()
+    {
+        var input = string.Join('\n',
+        [
+            "# Metabolisme cel·lular",
+            "",
+            "2 ¡2 2 S z z",
+            "7 7 7",
+            "Y",
+            "A",
+            "*_",
+            "=_",
+            "_ ~ * =",
+            "*_ Control de la glucòlisi",
+            "=_ Enzims al·lostèrics",
+            "¡ Regulació hormonal",
+            "¡Ácido pirúvico en España!",
+            "",
+            "ATP",
+            "NAD+",
+            "Ca2+",
+            "pH",
+            "pH = 7.4",
+            "ΔG = -30.5 kJ/mol",
+            "NAD+ + H+ -> NADH",
+            "",
+            "| Sigla | Significat |",
+            "| --- | --- |",
+            "| ATP | Adenosina trifosfat |",
+            "",
+            "```text",
+            "7 7 7",
+            "Y",
+            "*_",
+            "```"
+        ]);
+
+        var cleaned = MarkdownAiCleaner.CleanRawMarkdown(input, new NotesToMarkdownOptions(
+            IncludePageMarkers: false,
+            IncludeYamlFrontmatter: false,
+            CleanOcrNoise: true,
+            ReflowBrokenParagraphs: false));
+
+        // Garbage lines removed outside code blocks
+        Assert.DoesNotContain("2 ¡2 2 S z z", cleaned);
+        Assert.DoesNotContain("\nA\n", cleaned);
+        Assert.DoesNotContain("\n=_\n", cleaned);
+        Assert.DoesNotContain("_ ~ * =", cleaned);
+
+        // Dirty bullet prefixes normalized cleanly
+        Assert.Contains("- Control de la glucòlisi", cleaned);
+        Assert.Contains("- Enzims al·lostèrics", cleaned);
+        Assert.Contains("- Regulació hormonal", cleaned);
+
+        // Real Spanish exclamation preserved
+        Assert.Contains("¡Ácido pirúvico en España!", cleaned);
+
+        // Technical acronyms, ions, and formulas preserved intact
+        Assert.Contains("ATP", cleaned);
+        Assert.Contains("NAD+", cleaned);
+        Assert.Contains("Ca2+", cleaned);
+        Assert.Contains("pH\n", cleaned);
+        Assert.Contains("pH = 7.4", cleaned);
+        Assert.Contains("ΔG = -30.5 kJ/mol", cleaned);
+        Assert.Contains("NAD+ + H+ -> NADH", cleaned);
+
+        // Table & fenced code block preserved untouched
+        Assert.Contains("| ATP | Adenosina trifosfat |", cleaned);
+        Assert.Contains("```text\n7 7 7\nY\n*_\n```", cleaned);
+
+        // When CleanOcrNoise = false, noise lines remain untouched
+        var uncleaned = MarkdownAiCleaner.CleanRawMarkdown("7 7 7\n2 ¡2 2 S z z\n*_ Control", new NotesToMarkdownOptions(
+            IncludePageMarkers: false,
+            IncludeYamlFrontmatter: false,
+            CleanOcrNoise: false,
+            ReflowBrokenParagraphs: false));
+        Assert.Contains("7 7 7", uncleaned);
+        Assert.Contains("2 ¡2 2 S z z", uncleaned);
+        Assert.Contains("*_ Control", uncleaned);
+    }
+
+    [Fact]
+    public void MarkdownAiCleaner_FixesCatalanHyphenatedWords()
+    {
+        var input = "La prote-\nïna regula la glucò-\nlisi i la regula-\nció cel·lular.";
+        var cleaned = MarkdownAiCleaner.CleanRawMarkdown(input, new NotesToMarkdownOptions(
+            IncludePageMarkers: false,
+            IncludeYamlFrontmatter: false,
+            FixHyphenatedLineBreaks: true,
+            ReflowBrokenParagraphs: true));
+
+        Assert.Contains("La proteïna regula la glucòlisi i la regulació cel·lular.", cleaned);
+    }
+
+    [Fact]
+    public void TessdataHelper_FindMissingLanguages_DetectsExactMissingFilesForSpaCatCombos()
+    {
+        var tessDir = Path.Combine(_tempDir, "tessdata");
+        Directory.CreateDirectory(tessDir);
+        File.WriteAllBytes(Path.Combine(tessDir, "spa.traineddata"), [1, 2, 3]);
+
+        var missingForCombo = TessdataHelper.FindMissingLanguages("spa+cat", tessDir);
+        Assert.Equal(["cat"], missingForCombo);
+
+        File.WriteAllBytes(Path.Combine(tessDir, "cat.traineddata"), [1, 2, 3]);
+        Assert.Empty(TessdataHelper.FindMissingLanguages("spa+cat", tessDir));
+        Assert.Empty(TessdataHelper.FindMissingLanguages("cat", tessDir));
+
+        var resolved = TessdataHelper.ResolveTessdataDirectory(_tempDir, null, "spa+cat");
+        Assert.Equal(tessDir, resolved);
     }
 
     public void Dispose()

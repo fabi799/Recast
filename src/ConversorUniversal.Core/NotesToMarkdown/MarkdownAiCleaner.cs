@@ -17,15 +17,35 @@ public static class MarkdownAiCleaner
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex TrailingHyphenWordRegex = new(
-        @"(?<word>[A-Za-zÁÉÍÓÚÜÑÇáéíóúüñç]{2,})-$",
+        @"(?<word>[A-Za-zÁÉÍÓÚÜÀÈÌÒÙÏÑÇáéíóúüàèìòùïñç]{2,})-$",
         RegexOptions.Compiled);
 
     private static readonly Regex LeadingLowercaseWordRegex = new(
-        @"^(?<word>[a-záéíóúüñç]{2,})",
+        @"^(?<word>[a-záéíóúüàèìòùïñç]{2,})",
         RegexOptions.Compiled);
 
     private static readonly Regex OcrBulletRegex = new(
         @"^\s*[•◦▪–]\s+",
+        RegexOptions.Compiled);
+
+    private static readonly Regex DirtyOcrBulletRegex = new(
+        @"^\s*(?:(?:\*_+|=_+|_\*+|_~+|~_+|==+|\*\*_+|[_~=+]{2,})\s*|(?:\*_|=_)\s*|[►▶➔➤➣➢◆◇■□▪▫°]\s+)(?<rest>[A-Za-zÁÉÍÓÚÜÀÈÌÒÙÏÑÇáéíóúüàèìòùïñç0-9].*)$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex SpuriousInvertedExclamationBulletRegex = new(
+        @"^\s*¡\s+(?<rest>[A-Za-zÁÉÍÓÚÜÀÈÌÒÙÏÑÇáéíóúüàèìòùïñç].*)$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ThreeLetterWordRegex = new(
+        @"[A-Za-zÁÉÍÓÚÜÀÈÌÒÙÏÑÇáéíóúüàèìòùïñç]{3,}",
+        RegexOptions.Compiled);
+
+    private static readonly Regex TwoContiguousAlnumRegex = new(
+        @"[A-Za-zÁÉÍÓÚÜÀÈÌÒÙÏÑÇáéíóúüàèìòùïñç0-9]{2,}",
+        RegexOptions.Compiled);
+
+    private static readonly Regex FormulaOrEquationRegex = new(
+        @"(?:[=→↔≤≥≠Δαβγλμσπ\$]|->|<->)",
         RegexOptions.Compiled);
 
     private static readonly Regex NumberedListStartRegex = new(
@@ -128,6 +148,12 @@ public static class MarkdownAiCleaner
         if (string.IsNullOrEmpty(text)) return string.Empty;
 
         var lines = text.Split('\n').ToList();
+
+        // Clean obvious OCR diagram/border noise and dirty bullet prefixes BEFORE hyphenation and reflow
+        if (options.CleanOcrNoise)
+        {
+            lines = CleanOcrNoiseLines(lines);
+        }
 
         // Normalize OCR bullets (•, ◦, ▪, –) to "- " outside fenced code blocks
         if (options.ReflowBrokenParagraphs)
@@ -253,6 +279,160 @@ public static class MarkdownAiCleaner
     {
         var noDigits = DigitsRegex.Replace(line.Trim(), "#");
         return MultiSpaceRegex.Replace(noDigits, " ").Trim();
+    }
+
+    private static List<string> CleanOcrNoiseLines(List<string> lines)
+    {
+        var output = new List<string>(lines.Count);
+        var inFence = false;
+
+        foreach (var rawLine in lines)
+        {
+            if (IsFenceLine(rawLine))
+            {
+                inFence = !inFence;
+                output.Add(rawLine);
+                continue;
+            }
+
+            if (inFence)
+            {
+                output.Add(rawLine);
+                continue;
+            }
+
+            var trimmed = rawLine.Trim();
+            if (trimmed.Length == 0)
+            {
+                output.Add(rawLine);
+                continue;
+            }
+
+            // Always preserve structural Markdown lines (headings, quotes, dividers, tables, HTML comments)
+            if (IsStructuralCurrentLine(trimmed))
+            {
+                output.Add(rawLine);
+                continue;
+            }
+
+            // 1. Clean dirty OCR bullet prefixes (*_, =_, ►, °, etc.) when followed by real text
+            var dirtyBullet = DirtyOcrBulletRegex.Match(trimmed);
+            if (dirtyBullet.Success)
+            {
+                var rest = dirtyBullet.Groups["rest"].Value.Trim();
+                if (!IsOcrGarbageLine(rest))
+                {
+                    output.Add("- " + rest);
+                    continue;
+                }
+            }
+
+            // 2. Clean spurious leading "¡ " without closing '!' (commonly misread bullet dot)
+            if (!trimmed.Contains('!'))
+            {
+                var spuriousExcl = SpuriousInvertedExclamationBulletRegex.Match(trimmed);
+                if (spuriousExcl.Success)
+                {
+                    var rest = spuriousExcl.Groups["rest"].Value.Trim();
+                    if (!IsOcrGarbageLine(rest))
+                    {
+                        output.Add("- " + rest);
+                        continue;
+                    }
+                }
+            }
+
+            // 3. Drop obvious OCR garbage lines from diagrams, arrows, or borders
+            if (IsOcrGarbageLine(trimmed))
+            {
+                continue;
+            }
+
+            output.Add(rawLine);
+        }
+
+        return output;
+    }
+
+    private static bool IsOcrGarbageLine(string trimmed)
+    {
+        if (trimmed.Length == 0 || trimmed.Length >= 80) return false;
+
+        // Preserve valid Markdown list items whose payload is not garbage
+        if (trimmed.StartsWith("- ", StringComparison.Ordinal) ||
+            trimmed.StartsWith("* ", StringComparison.Ordinal) ||
+            NumberedListStartRegex.IsMatch(trimmed))
+        {
+            var spaceIdx = trimmed.IndexOf(' ');
+            var payload = spaceIdx >= 0 ? trimmed[(spaceIdx + 1)..].Trim() : string.Empty;
+            if (payload.Length == 0) return true;
+            return IsOcrGarbageLine(payload);
+        }
+
+        // Standalone 1-character stray glyph lines (e.g. "Y", "A", "7", "_") from diagram arrows/borders
+        if (trimmed.Length == 1)
+        {
+            return true;
+        }
+
+        var nonSpace = 0;
+        var alphaNum = 0;
+        foreach (var ch in trimmed)
+        {
+            if (char.IsWhiteSpace(ch)) continue;
+            nonSpace++;
+            if (char.IsLetterOrDigit(ch)) alphaNum++;
+        }
+
+        // Pure symbol/punctuation lines (e.g. "*_", "=_", "_ ~ * =") — note "---" is already preserved above
+        if (alphaNum == 0)
+        {
+            return true;
+        }
+
+        // Protect legitimate equations/formulas (e.g. "pH = 7.4", "ΔG = -30.5 kJ/mol", "NAD+ + H+ -> NADH", "$x+y$")
+        if (FormulaOrEquationRegex.IsMatch(trimmed) && alphaNum >= 2 && TwoContiguousAlnumRegex.IsMatch(trimmed))
+        {
+            return false;
+        }
+
+        var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var hasThreeLetterWord = ThreeLetterWordRegex.IsMatch(trimmed);
+
+        // Protect valid short acronyms / ions / labels (1-2 tokens like "ATP", "NAD+", "Ca2+", "pH", "H2O")
+        if (tokens.Length <= 2 && TwoContiguousAlnumRegex.IsMatch(trimmed) && (double)alphaNum / nonSpace >= 0.50)
+        {
+            return false;
+        }
+
+        // Scattered 1-character tokens (e.g. "7 7 7", "2 ¡2 2 S z z")
+        if (tokens.Length >= 3 && !hasThreeLetterWord)
+        {
+            var singleAlnumTokens = 0;
+            foreach (var tok in tokens)
+            {
+                var tokAlnum = 0;
+                foreach (var c in tok)
+                {
+                    if (char.IsLetterOrDigit(c)) tokAlnum++;
+                }
+
+                if (tokAlnum <= 1) singleAlnumTokens++;
+            }
+
+            if ((double)singleAlnumTokens / tokens.Length >= 0.70)
+            {
+                return true;
+            }
+        }
+
+        // Very low alphanumeric ratio vs stray symbols/punctuation with no real word
+        if (nonSpace >= 2 && !hasThreeLetterWord && (double)alphaNum / nonSpace < 0.35)
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static List<string> JoinHyphenatedLines(List<string> lines)

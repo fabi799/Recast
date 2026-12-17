@@ -91,8 +91,28 @@
               <Grid ColumnDefinitions="120,*,*" ColumnSpacing="8">
                 <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Idioma OCR:" />
                 <ComboBox Grid.Column="1" ItemsSource="{Binding OcrLanguagePresets}" SelectedItem="{Binding SelectedOcrLanguage, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-                <TextBox Grid.Column="2" FontFamily="{StaticResource FontMono}" FontSize="12" Text="{Binding CustomOcrLanguage, Mode=TwoWay}" Watermark="Otro (ej. spa+eng)" />
+                <TextBox Grid.Column="2" FontFamily="{StaticResource FontMono}" FontSize="12" Text="{Binding CustomOcrLanguage, Mode=TwoWay}" Watermark="Otro (ej. spa+cat)" />
               </Grid>
+
+              <Border Classes="elevated"
+                      BorderBrush="{DynamicResource BrushStatusWarn}"
+                      Padding="8,6"
+                      IsVisible="{Binding HasMissingOcrLanguages}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                  <TextBlock Grid.Column="0"
+                             FontSize="11"
+                             Foreground="{DynamicResource BrushStatusWarn}"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center"
+                             Text="{Binding MissingOcrLanguagesBanner}" />
+                  <Button Grid.Column="1"
+                          Padding="9,4"
+                          FontSize="11"
+                          IsEnabled="{Binding !IsBusy}"
+                          Command="{Binding DownloadMissingOcrLanguagesCommand}"
+                          Content="Descargar" />
+                </Grid>
+              </Border>
 
               <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
                 <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Segmentación:" />
@@ -112,6 +132,7 @@
               <TextBlock Classes="eyebrow" Text="LIMPIEZA IA Y SALIDA MARKDOWN" />
 
               <WrapPanel Orientation="Horizontal">
+                <CheckBox Margin="0,0,14,4" Content="Limpiar ruido OCR (esquemas/viñetas)" IsChecked="{Binding CleanOcrNoise, Mode=TwoWay}" />
                 <CheckBox Margin="0,0,14,4" Content="Quitar cabeceras/pies repetidos" IsChecked="{Binding RemoveRepeatedHeadersAndFooters, Mode=TwoWay}" />
                 <CheckBox Margin="0,0,14,4" Content="Unir palabras con guion" IsChecked="{Binding FixHyphenatedLineBreaks, Mode=TwoWay}" />
                 <CheckBox Margin="0,0,14,4" Content="Reconstruir párrafos" IsChecked="{Binding ReflowBrokenParagraphs, Mode=TwoWay}" />

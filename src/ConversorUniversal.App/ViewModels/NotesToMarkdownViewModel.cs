@@ -41,7 +41,7 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
     public ObservableCollection<string> DiscoveredVisionModels { get; } = [];
 
     public IReadOnlyList<string> OcrLanguagePresets { get; } =
-        ["spa", "eng", "spa+eng", "cat", "spa+cat", "fra", "deu", "por", "ita"];
+        ["spa", "cat", "spa+cat", "eng", "spa+eng", "cat+eng", "fra", "deu", "por", "ita"];
 
     public IReadOnlyList<string> TokenChunkPresets { get; } =
         ["Sin dividir", "4 000 tokens", "8 000 tokens", "16 000 tokens", "32 000 tokens"];
@@ -59,6 +59,7 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
 
     // Preprocesado y limpieza IA
     [ObservableProperty] private bool _enhanceNotePhotos = true;
+    [ObservableProperty] private bool _cleanOcrNoise = true;
     [ObservableProperty] private bool _removeRepeatedHeadersAndFooters = true;
     [ObservableProperty] private bool _fixHyphenatedLineBreaks = true;
     [ObservableProperty] private bool _reflowBrokenParagraphs = true;
@@ -95,6 +96,7 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
     [ObservableProperty] private bool _hasWarnings;
     [ObservableProperty] private bool _hasMissingOcrLanguages;
     [ObservableProperty] private string _missingOcrLanguagesText = string.Empty;
+    [ObservableProperty] private string _missingOcrLanguagesBanner = string.Empty;
     [ObservableProperty] private string _copyButtonLabel = "Copiar Markdown";
 
     public bool HasFiles => Files.Count > 0;
@@ -130,11 +132,42 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
             OnPropertyChanged(nameof(CanRun));
         };
         MissingEngines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMissingEngines));
+
+        RefreshOcrLanguageStatus();
     }
 
     partial void OnSelectedOutputModeIndexChanged(int value) => OnPropertyChanged(nameof(IsCombinedOutputMode));
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanRun));
     partial void OnPreviewMarkdownChanged(string value) => OnPropertyChanged(nameof(HasPreview));
+    partial void OnSelectedOcrLanguageChanged(string value) => RefreshOcrLanguageStatus();
+    partial void OnCustomOcrLanguageChanged(string value) => RefreshOcrLanguageStatus();
+
+    /// <summary>
+    /// Fast local-disk-only check (zero network calls) for missing .traineddata files
+    /// whenever the user picks a language or combo like "cat" or "spa+cat".
+    /// </summary>
+    public void RefreshOcrLanguageStatus()
+    {
+        var effectiveLang = ResolveEffectiveOcrLanguage();
+        var tessdataDir = TessdataHelper.ResolveTessdataDirectory(_discovery.PortableBinDirectory, null, effectiveLang);
+        var missing = TessdataHelper.FindMissingLanguages(effectiveLang, tessdataDir);
+
+        if (missing.Count > 0)
+        {
+            var files = string.Join(", ", missing.Select(m => $"{m}.traineddata"));
+            HasMissingOcrLanguages = true;
+            MissingOcrLanguagesText = string.Join("+", missing);
+            MissingOcrLanguagesBanner = missing.Count == 1
+                ? $"Falta {files} para '{effectiveLang}'."
+                : $"Faltan {files} para '{effectiveLang}'.";
+        }
+        else
+        {
+            HasMissingOcrLanguages = false;
+            MissingOcrLanguagesText = string.Empty;
+            MissingOcrLanguagesBanner = string.Empty;
+        }
+    }
 
     public void AddPaths(IEnumerable<string> paths)
     {
@@ -290,12 +323,7 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 StatusMessage = res.Message;
-                if (res.Success)
-                {
-                    HasMissingOcrLanguages = false;
-                    MissingOcrLanguagesText = string.Empty;
-                }
-
+                RefreshOcrLanguageStatus();
                 _appendLog($"[Apuntes IA] {res.Message}");
             });
         }
@@ -364,8 +392,16 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
 
                 if (result.MissingOcrLanguages.Count > 0)
                 {
+                    var files = string.Join(", ", result.MissingOcrLanguages.Select(m => $"{m}.traineddata"));
                     HasMissingOcrLanguages = true;
                     MissingOcrLanguagesText = string.Join("+", result.MissingOcrLanguages);
+                    MissingOcrLanguagesBanner = result.MissingOcrLanguages.Count == 1
+                        ? $"Falta {files} para '{ResolveEffectiveOcrLanguage()}'."
+                        : $"Faltan {files} para '{ResolveEffectiveOcrLanguage()}'.";
+                }
+                else
+                {
+                    RefreshOcrLanguageStatus();
                 }
 
                 if (result.OutputPaths.Count > 0)
@@ -460,7 +496,8 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
             IncludePageMarkers: IncludePageMarkers,
             IncludeYamlFrontmatter: IncludeYamlFrontmatter,
             MaxTokensPerChunk: maxTokens,
-            LocalVision: visionOpts);
+            LocalVision: visionOpts,
+            CleanOcrNoise: CleanOcrNoise);
     }
 
     public void Dispose()

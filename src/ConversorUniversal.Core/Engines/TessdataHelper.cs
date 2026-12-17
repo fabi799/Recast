@@ -12,7 +12,10 @@ public sealed record TessdataDownloadResult(
 
 public static class TessdataHelper
 {
-    public static string? ResolveTessdataDirectory(string enginesBinDir, string? tesseractExePath)
+    public static string? ResolveTessdataDirectory(
+        string enginesBinDir,
+        string? tesseractExePath,
+        string? preferredLanguageSpec = null)
     {
         var candidates = new List<string>();
 
@@ -37,7 +40,23 @@ public static class TessdataHelper
             candidates.Add(Path.Combine(envPrefix, "tessdata"));
         }
 
-        foreach (var dir in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        var distinctCandidates = candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // If a specific language spec (e.g. "spa+cat") is requested, prefer any directory that already has ALL requested codes
+        if (!string.IsNullOrWhiteSpace(preferredLanguageSpec))
+        {
+            var requiredCodes = ParseLanguageCodes(preferredLanguageSpec);
+            foreach (var dir in distinctCandidates)
+            {
+                if (Directory.Exists(dir) &&
+                    requiredCodes.All(code => File.Exists(Path.Combine(dir, code + ".traineddata"))))
+                {
+                    return dir;
+                }
+            }
+        }
+
+        foreach (var dir in distinctCandidates)
         {
             if (Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*.traineddata").Any())
             {
@@ -45,7 +64,7 @@ public static class TessdataHelper
             }
         }
 
-        return candidates.FirstOrDefault(Directory.Exists);
+        return distinctCandidates.FirstOrDefault(Directory.Exists);
     }
 
     public static IReadOnlyList<string> FindMissingLanguages(string languageSpec, string? tessdataDir)

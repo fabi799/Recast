@@ -45,7 +45,8 @@ public sealed record NotesToMarkdownOptions(
     bool IncludePageMarkers = true,
     bool IncludeYamlFrontmatter = true,
     int MaxTokensPerChunk = 0,
-    LocalVisionOptions? LocalVision = null);
+    LocalVisionOptions? LocalVision = null,
+    bool CleanOcrNoise = true);
 
 public sealed record NotesConversionProgress(
     int CurrentFileIndex,

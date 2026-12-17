@@ -827,7 +827,7 @@ public sealed class NotesToMarkdownService : INotesToMarkdownService
             return (null, null, "OCR requiere Tesseract OCR. Instálalo en 1 clic desde Motores.");
         }
 
-        var tessdataDir = TessdataHelper.ResolveTessdataDirectory(_discovery.PortableBinDirectory, tesseract.ResolvedPath);
+        var tessdataDir = TessdataHelper.ResolveTessdataDirectory(_discovery.PortableBinDirectory, tesseract.ResolvedPath, languageSpec);
         var missing = TessdataHelper.FindMissingLanguages(languageSpec, tessdataDir);
         if (missing.Count > 0)
         {
