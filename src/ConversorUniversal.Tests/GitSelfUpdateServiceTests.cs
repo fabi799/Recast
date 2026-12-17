@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Settings;
 using ConversorUniversal.Core.Updates;
@@ -131,6 +132,55 @@ public sealed class GitSelfUpdateServiceTests : IDisposable
 
         Assert.Contains("/VERYSILENT", installedSetupScript);
         Assert.Contains("/NORESTART", installedSetupScript);
+    }
+
+    [Fact]
+    public void VerifyFileAgainstSha256Sums_AcceptsValidHashAndRejectsTamperedFile()
+    {
+        var zipPath = Path.Combine(_tempRoot, "Recast-Portable-0.9.0-rc1-win-x64.zip");
+        File.WriteAllText(zipPath, "contenido-paquete-recast-valido");
+
+        var expectedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zipPath))).ToLowerInvariant();
+        var sumsContent = $"""
+# Checksums Recast
+{expectedHash}  Recast-Portable-0.9.0-rc1-win-x64.zip
+0000000000000000000000000000000000000000000000000000000000000000  Recast-Setup-0.9.0-rc1.exe
+""";
+
+        Assert.Equal(expectedHash, GitSelfUpdateService.ParseSha256SumsForFile(sumsContent, "Recast-Portable-0.9.0-rc1-win-x64.zip"));
+        Assert.True(GitSelfUpdateService.VerifyFileAgainstSha256Sums(zipPath, sumsContent));
+
+        // Alter 1 byte and verify rejection
+        File.AppendAllText(zipPath, "X");
+        Assert.False(GitSelfUpdateService.VerifyFileAgainstSha256Sums(zipPath, sumsContent));
+    }
+
+    [Fact]
+    public void UpdateAndRollbackScripts_NeverTouchWorkflowsSettingsOrEnginesBin()
+    {
+        var portableAppDir = Path.Combine(_tempRoot, "portable-app");
+        var dataWorkflows = Path.Combine(portableAppDir, "data", "workflows");
+        var dataConfig = Path.Combine(portableAppDir, "data", "config");
+        var binDir = Path.Combine(portableAppDir, "bin");
+        Directory.CreateDirectory(dataWorkflows);
+        Directory.CreateDirectory(dataConfig);
+        Directory.CreateDirectory(binDir);
+        File.WriteAllText(Path.Combine(portableAppDir, "portable.mode"), "portable");
+        File.WriteAllText(Path.Combine(dataWorkflows, "mi-receta.json"), "{\"name\":\"test\"}");
+        File.WriteAllText(Path.Combine(dataConfig, "settings.json"), "{\"themeId\":\"nord-artico\"}");
+        File.WriteAllText(Path.Combine(binDir, "qpdf.exe"), "bin");
+
+        var rollbackScript = GitSelfUpdateService.GenerateSwapScript(
+            sourceDir: Path.Combine(portableAppDir, "data", "updates", "backups", "v0.6.1"),
+            targetDir: portableAppDir,
+            backupDir: Path.Combine(portableAppDir, "data", "updates", "backups", "pre-rollback"),
+            parentPid: 999999,
+            mode: AppExecutionMode.Portable,
+            isSilentSetupInstaller: false);
+
+        // Neither update nor rollback touches data/ (workflows + config), bin/, or portable.mode
+        Assert.Contains("$_.Name -notin @('data', 'bin', 'portable.mode')", rollbackScript);
+        Assert.DoesNotContain("Remove-Item", rollbackScript);
     }
 
     public void Dispose()
