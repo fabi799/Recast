@@ -4,282 +4,393 @@
         xmlns:upd="using:ConversorUniversal.Core.Updates"
         x:Class="ConversorUniversal.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="Conversor Universal — Estudio Grafito"
-        Width="1360"
-        Height="860"
-        MinWidth="1040"
-        MinHeight="680"
+        Title="Recast"
+        Icon="avares://Recast/Assets/recast-logo.png"
+        Width="1220"
+        Height="780"
+        MinWidth="960"
+        MinHeight="620"
         DragDrop.AllowDrop="True">
 
-  <Grid RowDefinitions="Auto,*,Auto,Auto">
+  <Grid ColumnDefinitions="216,*">
 
     <!-- ===================================================================== -->
-    <!-- BARRA SUPERIOR PERSISTENTE DE RUTAS ENTRADA / SALIDA                  -->
+    <!-- RAIL IZQUIERDO LIMPIO CON ICONOS Y MARCA RECAST                       -->
     <!-- ===================================================================== -->
-    <Border Grid.Row="0"
+    <Border Grid.Column="0"
             Background="{StaticResource BrushBgSurface}"
             BorderBrush="{StaticResource BrushBorderDefault}"
-            BorderThickness="0,0,0,1"
-            Padding="14,10">
-      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
+            BorderThickness="0,0,1,0"
+            Padding="14,16">
+      <Grid RowDefinitions="Auto,*,Auto">
 
-        <!-- Bloque Entrada -->
-        <StackPanel Grid.Column="0" Spacing="5">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
-            <TextBlock Grid.Column="0" Classes="eyebrow" VerticalAlignment="Center" Text="ENTRADA" />
+        <!-- Marca Recast -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="4,0,4,22" VerticalAlignment="Center">
+          <Image Source="avares://Recast/Assets/recast-logo.png" Width="32" Height="32" />
+          <StackPanel VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="Recast" FontSize="17" FontWeight="Bold" LetterSpacing="0.3" />
+            <TextBlock Classes="muted" FontSize="11" Text="Estudio Local" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Navegación principal con iconos -->
+        <StackPanel Grid.Row="1" Spacing="4">
+          <Button Classes="nav-item"
+                  Classes.active="{Binding IsConverterSection}"
+                  Command="{Binding SelectSectionCommand}"
+                  CommandParameter="Convertidor">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconConvert}" Width="16" Height="16" />
+              <TextBlock Text="Convertir" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="nav-item"
+                  Classes.active="{Binding IsPdfSection}"
+                  Command="{Binding SelectSectionCommand}"
+                  CommandParameter="SuitePdf">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconPdf}" Width="16" Height="16" />
+              <TextBlock Text="Suite PDF" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="nav-item"
+                  Classes.active="{Binding IsWorkflowsSection}"
+                  Command="{Binding SelectSectionCommand}"
+                  CommandParameter="Flujos">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconWorkflow}" Width="16" Height="16" />
+              <TextBlock Text="Flujos" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Border Height="1" Background="{StaticResource BrushBorderDefault}" Margin="4,14" />
+
+          <Button Classes="nav-item"
+                  Classes.active="{Binding IsEnginesSection}"
+                  Command="{Binding SelectSectionCommand}"
+                  CommandParameter="Motores">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <PathIcon Grid.Column="0" Data="{StaticResource IconEngine}" Width="15" Height="15" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="Motores" VerticalAlignment="Center" />
+              <Border Grid.Column="2" Classes="badge" Padding="5,1" VerticalAlignment="Center">
+                <TextBlock Classes="mono muted" FontSize="10" Text="{Binding EnginesBadgeText}" />
+              </Border>
+            </Grid>
+          </Button>
+
+          <Button Classes="nav-item"
+                  Classes.active="{Binding IsUpdatesSection}"
+                  Command="{Binding SelectSectionCommand}"
+                  CommandParameter="Actualizaciones">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconUpdate}" Width="15" Height="15" />
+              <TextBlock Text="Actualizaciones" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <!-- Pie discreto -->
+        <Border Grid.Row="2" Classes="elevated" Padding="10,8">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Ellipse Width="6" Height="6" Fill="{StaticResource BrushStatusOk}" VerticalAlignment="Center" />
+            <TextBlock Classes="muted" FontSize="11" Text="100 % Local" VerticalAlignment="Center" />
+            <TextBlock Classes="mono muted" FontSize="11" Text="{Binding AppVersion}" Margin="6,0,0,0" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ===================================================================== -->
+    <!-- COLUMNA DERECHA: BARRA I/O SLIM + WORKSPACE + LOG PLEGABLE            -->
+    <!-- ===================================================================== -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
+
+      <!-- BARRA SUPERIOR SLIM DE 1 SOLA FILA (SIN SATURACIÓN) -->
+      <Border Grid.Row="0"
+              Background="{StaticResource BrushBgSurface}"
+              BorderBrush="{StaticResource BrushBorderDefault}"
+              BorderThickness="0,0,0,1"
+              Padding="16,10">
+        <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
+
+          <!-- Entrada -->
+          <Grid Grid.Column="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+            <PathIcon Grid.Column="0" Data="{StaticResource IconFolder}" Width="15" Height="15" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" ToolTip.Tip="Carpeta de entrada predeterminada" />
             <TextBox Grid.Column="1"
                      FontFamily="{StaticResource FontMono}"
                      FontSize="12"
                      Text="{Binding DefaultInputFolder, Mode=TwoWay}"
-                     Watermark="Carpeta de entrada predeterminada..." />
-            <Button Grid.Column="2" Content="Elegir" Click="OnBrowseInputFolderClick" />
-            <Button Grid.Column="3" Content="Cargar todo" Command="{Binding LoadAllFromInputFolderCommand}" />
+                     Watermark="Carpeta de entrada..." />
+            <Button Grid.Column="2" Classes="icon-btn" Click="OnBrowseInputFolderClick" ToolTip.Tip="Elegir carpeta de entrada">
+              <PathIcon Data="{StaticResource IconFolderOpen}" Width="15" Height="15" />
+            </Button>
+            <Button Grid.Column="3" Classes="icon-btn" Command="{Binding LoadAllFromInputFolderCommand}" ToolTip.Tip="Cargar todos los archivos de la carpeta de entrada">
+              <PathIcon Data="{StaticResource IconUpload}" Width="15" Height="15" />
+            </Button>
             <ToggleButton Grid.Column="4"
                           IsChecked="{Binding WatchFolderEnabled, Mode=TwoWay}"
                           Background="{StaticResource BrushBgElevated}"
                           BorderBrush="{StaticResource BrushBorderDefault}"
                           BorderThickness="1"
                           CornerRadius="4"
-                          Padding="9,5">
+                          Padding="8,5"
+                          ToolTip.Tip="Activar carpeta vigilada (Watch Folder)">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <Ellipse Width="6" Height="6" Fill="{Binding WatchLedColor}" VerticalAlignment="Center" />
-                <TextBlock Text="Watch" FontSize="12" VerticalAlignment="Center" />
+                <PathIcon Data="{StaticResource IconEye}" Width="14" Height="14" />
               </StackPanel>
             </ToggleButton>
           </Grid>
-        </StackPanel>
 
-        <!-- Separador flecha -->
-        <TextBlock Grid.Column="1"
-                   Text="→"
-                   FontSize="16"
-                   FontWeight="Bold"
-                   Foreground="{StaticResource BrushAccentAmber}"
-                   VerticalAlignment="Center" />
+          <!-- Flecha dirección -->
+          <TextBlock Grid.Column="1" Text="→" FontSize="15" FontWeight="Bold" Foreground="{StaticResource BrushAccentAmber}" VerticalAlignment="Center" />
 
-        <!-- Bloque Salida -->
-        <StackPanel Grid.Column="2" Spacing="5">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
-            <TextBlock Grid.Column="0" Classes="eyebrow" VerticalAlignment="Center" Text="SALIDA" />
+          <!-- Salida + Flyout de Opciones Avanzadas -->
+          <Grid Grid.Column="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+            <PathIcon Grid.Column="0" Data="{StaticResource IconFolder}" Width="15" Height="15" Foreground="{StaticResource BrushAccentAmber}" VerticalAlignment="Center" ToolTip.Tip="Carpeta de salida" />
             <TextBox Grid.Column="1"
                      FontFamily="{StaticResource FontMono}"
                      FontSize="12"
                      Text="{Binding DefaultOutputFolder, Mode=TwoWay}"
-                     Watermark="Carpeta de salida predeterminada..." />
-            <Button Grid.Column="2" Content="Elegir" Click="OnBrowseOutputFolderClick" />
-            <Button Grid.Column="3" Content="Abrir" Click="OnOpenOutputFolderClick" />
+                     Watermark="Carpeta de salida..." />
+            <Button Grid.Column="2" Classes="icon-btn" Click="OnOpenOutputFolderClick" ToolTip.Tip="Abrir carpeta de salida en el Explorador">
+              <PathIcon Data="{StaticResource IconFolderOpen}" Width="15" Height="15" />
+            </Button>
+
+            <!-- Botón de opciones I/O en Flyout limpio -->
+            <Button Grid.Column="3" Padding="9,6" ToolTip.Tip="Modo de salida, subcarpetas y anticolisión">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconSliders}" Width="14" Height="14" />
+                <TextBlock FontSize="12" Text="{Binding OutputModeBadge}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel Width="290" Spacing="12">
+                    <TextBlock Classes="eyebrow" Text="OPCIONES DE SALIDA" />
+
+                    <StackPanel Spacing="4">
+                      <TextBlock FontSize="12" Classes="muted" Text="Destino de archivos" />
+                      <ComboBox SelectedIndex="{Binding SelectedOutputModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Carpeta fija definida" />
+                        <ComboBoxItem Content="Misma carpeta que el original" />
+                        <ComboBoxItem Content="Carpeta puntual del lote" />
+                      </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                      <TextBlock FontSize="12" Classes="muted" Text="Organización en subcarpetas" />
+                      <ComboBox SelectedIndex="{Binding SelectedSubfolderModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Sin subcarpetas" />
+                        <ComboBoxItem Content="Por formato (PDF, MP4...)" />
+                        <ComboBoxItem Content="Por fecha (AAAA-MM-DD)" />
+                      </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                      <TextBlock FontSize="12" Classes="muted" Text="Si el archivo ya existe" />
+                      <ComboBox SelectedIndex="{Binding SelectedCollisionPolicyIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Renombrar (1) — Seguro" />
+                        <ComboBoxItem Content="Omitir archivo" />
+                        <ComboBoxItem Content="Sobrescribir destino" />
+                      </ComboBox>
+                    </StackPanel>
+
+                    <Button HorizontalAlignment="Stretch" Click="OnBrowseOutputFolderClick">
+                      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                        <PathIcon Data="{StaticResource IconFolderOpen}" Width="14" Height="14" />
+                        <TextBlock Text="Cambiar carpeta de salida..." />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
           </Grid>
 
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <ComboBox SelectedIndex="{Binding SelectedOutputModeIndex, Mode=TwoWay}" Width="168" FontSize="12">
-              <ComboBoxItem Content="Carpeta fija definida" />
-              <ComboBoxItem Content="Misma que el original" />
-              <ComboBoxItem Content="Carpeta puntual del lote" />
-            </ComboBox>
-            <ComboBox SelectedIndex="{Binding SelectedSubfolderModeIndex, Mode=TwoWay}" Width="138" FontSize="12">
-              <ComboBoxItem Content="Sin subcarpetas" />
-              <ComboBoxItem Content="Subcarpeta formato" />
-              <ComboBoxItem Content="Subcarpeta fecha" />
-            </ComboBox>
-            <ComboBox SelectedIndex="{Binding SelectedCollisionPolicyIndex, Mode=TwoWay}" Width="165" FontSize="12">
-              <ComboBoxItem Content="Renombrar (1) [Seguro]" />
-              <ComboBoxItem Content="Omitir si existe" />
-              <ComboBoxItem Content="Sobrescribir destino" />
-            </ComboBox>
-          </StackPanel>
-        </StackPanel>
-      </Grid>
-    </Border>
-
-    <!-- ===================================================================== -->
-    <!-- CUERPO PRINCIPAL: RAIL IZQUIERDO + ÁREA DE TRABAJO                    -->
-    <!-- ===================================================================== -->
-    <Grid Grid.Row="1" ColumnDefinitions="224,*">
-
-      <!-- Rail izquierdo estilo estudio -->
-      <Border Grid.Column="0"
-              Background="{StaticResource BrushBgSurface}"
-              BorderBrush="{StaticResource BrushBorderDefault}"
-              BorderThickness="0,0,1,0"
-              Padding="12">
-        <Grid RowDefinitions="Auto,*,Auto">
-
-          <StackPanel Grid.Row="0" Spacing="2" Margin="4,2,4,16">
-            <TextBlock Text="CONVERSOR UNIVERSAL"
-                       FontSize="12"
-                       FontWeight="Bold"
-                       LetterSpacing="1"
-                       Foreground="{StaticResource BrushAccentAmber}" />
-            <TextBlock Classes="muted" FontSize="11" Text="Suite PDF + Multiformato 100 % local" />
-          </StackPanel>
-
-          <StackPanel Grid.Row="1" Spacing="4">
-            <TextBlock Classes="eyebrow" Margin="4,0,0,4" Text="MÓDULOS" />
-
-            <Button Classes="nav-item"
-                    Classes.active="{Binding IsConverterSection}"
-                    Command="{Binding SelectSectionCommand}"
-                    CommandParameter="Convertidor"
-                    Content="Convertidor Universal" />
-
-            <Button Classes="nav-item"
-                    Classes.active="{Binding IsPdfSection}"
-                    Command="{Binding SelectSectionCommand}"
-                    CommandParameter="SuitePdf"
-                    Content="Suite PDF (iLovePDF)" />
-
-            <Button Classes="nav-item"
-                    Classes.active="{Binding IsWorkflowsSection}"
-                    Command="{Binding SelectSectionCommand}"
-                    CommandParameter="Flujos"
-                    Content="Flujos de trabajo" />
-
-            <Border Height="1" Background="{StaticResource BrushBorderDefault}" Margin="4,10" />
-
-            <TextBlock Classes="eyebrow" Margin="4,0,0,4" Text="SISTEMA" />
-
-            <Button Classes="nav-item"
-                    Classes.active="{Binding IsEnginesSection}"
-                    Command="{Binding SelectSectionCommand}"
-                    CommandParameter="Motores"
-                    Content="Motores locales" />
-
-            <Button Classes="nav-item"
-                    Classes.active="{Binding IsUpdatesSection}"
-                    Command="{Binding SelectSectionCommand}"
-                    CommandParameter="Actualizaciones"
-                    Content="Actualizaciones Git" />
-          </StackPanel>
-
-          <Border Grid.Row="2" Classes="elevated" Padding="10,8">
-            <StackPanel Spacing="4">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Ellipse Width="6" Height="6" Fill="{StaticResource BrushStatusOk}" VerticalAlignment="Center" />
-                <TextBlock Text="Modo 100 % Local" FontSize="12" FontWeight="SemiBold" />
-              </StackPanel>
-              <TextBlock Classes="mono muted" FontSize="11" Text="{Binding AppVersion, StringFormat='Versión {0} · Fase 1'}" />
-            </StackPanel>
-          </Border>
         </Grid>
       </Border>
 
-      <!-- Área de trabajo central -->
-      <Grid Grid.Column="1" Background="{StaticResource BrushBgCanvas}" Margin="18">
+      <!-- =================================================================== -->
+      <!-- ÁREA DE TRABAJO CENTRAL                                             -->
+      <!-- =================================================================== -->
+      <Grid Grid.Row="1" Background="{StaticResource BrushBgCanvas}" Margin="24,20">
 
-        <!-- ==================== VISTA 1: CONVERTIDOR UNIVERSAL ==================== -->
-        <Grid IsVisible="{Binding IsConverterSection}" RowDefinitions="Auto,Auto,*" RowSpacing="12">
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="section-title" Text="Convertidor Universal de Archivos" />
-              <TextBlock Classes="muted" Text="Arrastra archivos o carpetas completas. La vista previa de salida aplica tu política anticolisión en tiempo real." />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="Formato destino lote:" />
-              <ComboBox ItemsSource="{Binding QuickTargetExtensions}"
-                        SelectedItem="{Binding DefaultTargetExtension, Mode=TwoWay}"
-                        Width="92"
-                        FontFamily="{StaticResource FontMono}" />
-              <Button Content="Añadir archivos" Click="OnAddFilesClick" />
-              <Button Content="Limpiar" Command="{Binding ClearLoadedFilesCommand}" />
-            </StackPanel>
-          </Grid>
+        <!-- ==================== 1. CONVERTIR ==================== -->
+        <Grid IsVisible="{Binding IsConverterSection}">
 
-          <!-- Dropzone táctil -->
-          <Border Grid.Row="1"
+          <!-- ESTADO VACÍO: Hero Dropzone espaciosa, intuitiva y limpia -->
+          <Border IsVisible="{Binding HasNoFiles}"
                   Classes="panel"
                   BorderBrush="{StaticResource BrushBorderStrong}"
-                  Padding="20,16">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="4">
-                <TextBlock FontWeight="SemiBold" Text="Suelta aquí archivos o carpetas enteras para añadirlos al lote" />
-                <TextBlock Classes="muted" FontSize="12"
-                           Text="Soporta rutas largas de Windows (\\?\), espacios y tildes. Nunca sobrescribe tus archivos originales por defecto." />
-              </StackPanel>
-              <Button Grid.Column="1"
-                      Classes="primary"
-                      VerticalAlignment="Center"
-                      Content="Cargar carpeta de entrada"
-                      Command="{Binding LoadAllFromInputFolderCommand}" />
-            </Grid>
-          </Border>
-
-          <!-- Lista de archivos con vista previa de ruta de salida -->
-          <Border Grid.Row="2" Classes="panel" Padding="0">
-            <Grid RowDefinitions="Auto,*">
-              <Border Grid.Row="0"
-                      Background="{StaticResource BrushBgElevated}"
-                      BorderBrush="{StaticResource BrushBorderDefault}"
-                      BorderThickness="0,0,0,1"
-                      Padding="12,8">
-                <Grid ColumnDefinitions="220,76,84,*,130,68">
-                  <TextBlock Grid.Column="0" Classes="eyebrow" Text="ARCHIVO" />
-                  <TextBlock Grid.Column="1" Classes="eyebrow" Text="ORIGEN" />
-                  <TextBlock Grid.Column="2" Classes="eyebrow" Text="PESO" />
-                  <TextBlock Grid.Column="3" Classes="eyebrow" Text="DESTINO RESUELTO (VISTA PREVIA)" />
-                  <TextBlock Grid.Column="4" Classes="eyebrow" Text="PROTECCIÓN" />
-                  <TextBlock Grid.Column="5" Classes="eyebrow" Text="ACCIÓN" />
-                </Grid>
+                  MaxWidth="640"
+                  VerticalAlignment="Center"
+                  HorizontalAlignment="Center"
+                  Padding="44,40">
+            <StackPanel Spacing="18" HorizontalAlignment="Center">
+              <Border Width="56" Height="56"
+                      CornerRadius="12"
+                      Background="#2B251B"
+                      BorderBrush="{StaticResource BrushAccentAmber}"
+                      BorderThickness="1"
+                      HorizontalAlignment="Center">
+                <PathIcon Data="{StaticResource IconUpload}" Width="26" Height="26" Foreground="{StaticResource BrushAccentAmber}" />
               </Border>
 
-              <ScrollViewer Grid.Row="1">
+              <StackPanel Spacing="6" HorizontalAlignment="Center">
+                <TextBlock Text="Arrastra archivos o carpetas aquí"
+                           FontSize="20"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center" />
+                <TextBlock Classes="muted"
+                           FontSize="13"
+                           HorizontalAlignment="Center"
+                           Text="Vídeo, audio, imágenes, documentos, datos y archivos comprimidos · 100 % local" />
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,6,0,0">
+                <Button Classes="primary" Padding="16,9" Click="OnAddFilesClick">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconPlus}" Width="15" Height="15" />
+                    <TextBlock Text="Seleccionar archivos" />
+                  </StackPanel>
+                </Button>
+                <Button Padding="14,9" Command="{Binding LoadAllFromInputFolderCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconFolder}" Width="15" Height="15" />
+                    <TextBlock Text="Cargar carpeta Entrada" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- ESTADO CON ARCHIVOS: Lista limpia + barra inferior de conversión -->
+          <Grid IsVisible="{Binding HasFiles}" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section-title" Text="Lote de conversión" />
+                <TextBlock Classes="muted" FontSize="12" Text="Puedes seguir soltando archivos o carpetas sobre la ventana." />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Click="OnAddFilesClick">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" />
+                    <TextBlock Text="Añadir" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding ClearLoadedFilesCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" />
+                    <TextBlock Text="Limpiar" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <Border Grid.Row="1" Classes="panel" Padding="0">
+              <ScrollViewer>
                 <ItemsControl ItemsSource="{Binding LoadedFiles}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:InputFileItemViewModel">
-                      <Border BorderBrush="{StaticResource BrushBorderDefault}"
-                              BorderThickness="0,0,0,1"
-                              Padding="12,8">
-                        <Grid ColumnDefinitions="220,76,84,*,130,68" VerticalAlignment="Center">
-                          <TextBlock Grid.Column="0" Text="{Binding FileName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FullPath}" />
-                          <Border Grid.Column="1" Classes="badge" HorizontalAlignment="Left">
+                      <Border BorderBrush="{StaticResource BrushBorderDefault}" BorderThickness="0,0,0,1" Padding="14,10">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                          <PathIcon Grid.Column="0" Data="{StaticResource IconFile}" Width="16" Height="16" Foreground="{StaticResource BrushTextSecondary}" />
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{Binding FileName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FullPath}" />
+                            <TextBlock Classes="mono muted" FontSize="11" Text="{Binding ResolvedOutputPreview, StringFormat='→ {0}'}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Border Grid.Column="2" Classes="badge">
                             <TextBlock Classes="mono" FontSize="11" Text="{Binding ExtensionBadge}" />
                           </Border>
-                          <TextBlock Grid.Column="2" Classes="mono muted" Text="{Binding FileSizeDisplay}" />
-                          <TextBlock Grid.Column="3" Classes="mono muted" Text="{Binding ResolvedOutputPreview}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ResolvedOutputPreview}" />
-                          <TextBlock Grid.Column="4" FontSize="12" Foreground="{StaticResource BrushAccentAmber}" Text="{Binding RoutingBadge}" />
-                          <Button Grid.Column="5"
-                                  Content="Quitar"
-                                  Padding="6,3"
-                                  FontSize="11"
+                          <TextBlock Grid.Column="3" Classes="mono muted" FontSize="12" Text="{Binding FileSizeDisplay}" Width="68" TextAlignment="Right" />
+                          <Button Grid.Column="4"
+                                  Classes="icon-btn"
+                                  ToolTip.Tip="Quitar del lote"
                                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveFileCommand}"
-                                  CommandParameter="{Binding}" />
+                                  CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
+                          </Button>
                         </Grid>
                       </Border>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </ScrollViewer>
-            </Grid>
-          </Border>
+            </Border>
+
+            <!-- Barra inferior de acción clara -->
+            <Border Grid.Row="2" Classes="panel" Padding="14,10">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="Convertir todo a:" />
+                <ComboBox Grid.Column="1"
+                          ItemsSource="{Binding QuickTargetExtensions}"
+                          SelectedItem="{Binding DefaultTargetExtension, Mode=TwoWay}"
+                          Width="104"
+                          FontFamily="{StaticResource FontMono}" />
+                <TextBlock Grid.Column="2" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Tus originales nunca se sobrescriben." />
+                <Button Grid.Column="3" Classes="primary" Padding="16,8" IsEnabled="False" ToolTip.Tip="Motor de conversión activo en Fase 2">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
+                    <TextBlock Text="Convertir (Fase 2)" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </Border>
+          </Grid>
         </Grid>
 
-        <!-- ==================== VISTA 2: SUITE PDF ==================== -->
-        <Grid IsVisible="{Binding IsPdfSection}" RowDefinitions="Auto,*" RowSpacing="12">
+        <!-- ==================== 2. SUITE PDF ==================== -->
+        <Grid IsVisible="{Binding IsPdfSection}" RowDefinitions="Auto,Auto,*" RowSpacing="14">
           <StackPanel Grid.Row="0" Spacing="2">
-            <TextBlock Classes="section-title" Text="Suite PDF Local (Nivel iLovePDF)" />
-            <TextBlock Classes="muted" Text="Catálogo completo de las 6 categorías PDF 100 % offline. Las herramientas se activarán progresivamente en las Fases 3–5." />
+            <TextBlock Classes="section-title" Text="Suite PDF" />
+            <TextBlock Classes="muted" FontSize="12" Text="Todas las herramientas PDF ejecutadas 100 % en tu equipo." />
           </StackPanel>
 
-          <ScrollViewer Grid.Row="1">
-            <ItemsControl ItemsSource="{Binding PdfTools}">
+          <!-- Píldoras de filtro por categoría -->
+          <ItemsControl Grid.Row="1" ItemsSource="{Binding PdfCategories}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PdfCategoryFilterViewModel">
+                <Button Classes="pill"
+                        Classes.active="{Binding IsSelected}"
+                        Margin="0,0,8,6"
+                        Content="{Binding Name}"
+                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).FilterPdfCategoryCommand}"
+                        CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Tarjetas limpias con icono y LED de motor -->
+          <ScrollViewer Grid.Row="2">
+            <ItemsControl ItemsSource="{Binding FilteredPdfTools}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                   <WrapPanel Orientation="Horizontal" />
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:PdfToolBlueprint">
-                  <Border Classes="panel" Width="310" Margin="0,0,10,10" Padding="14">
-                    <StackPanel Spacing="6">
-                      <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Classes="eyebrow" Foreground="{StaticResource BrushAccentAmber}" Text="{Binding Category}" />
-                        <Border Grid.Column="1" Classes="badge">
-                          <TextBlock Classes="mono" FontSize="10" Text="{Binding TargetPhase}" />
+                <DataTemplate x:DataType="vm:PdfToolItemViewModel">
+                  <Border Classes="panel" Width="286" Margin="0,0,12,12" Padding="16">
+                    <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+                      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                        <Border Width="32" Height="32" CornerRadius="6" Background="{StaticResource BrushBgElevated}" BorderBrush="{StaticResource BrushBorderDefault}" BorderThickness="1">
+                          <PathIcon Data="{Binding IconGeometry}" Width="16" Height="16" Foreground="{StaticResource BrushAccentAmber}" />
                         </Border>
+                        <StackPanel Grid.Column="1" Spacing="1">
+                          <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="muted" FontSize="11" Text="{Binding Category}" />
+                        </StackPanel>
+                        <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{Binding EngineLedColor}" VerticalAlignment="Top" Margin="0,4,0,0" ToolTip.Tip="{Binding EngineStatusTooltip}" />
                       </Grid>
-                      <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding Name}" />
-                      <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding Description}" />
-                      <TextBlock Classes="mono muted" FontSize="11" Text="{Binding RequiredEngineId, StringFormat='Motor requerido: {0}'}" />
-                    </StackPanel>
+                      <TextBlock Grid.Row="1" Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding Description}" />
+                    </Grid>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -287,186 +398,195 @@
           </ScrollViewer>
         </Grid>
 
-        <!-- ==================== VISTA 3: FLUJOS DE TRABAJO ==================== -->
-        <Grid IsVisible="{Binding IsWorkflowsSection}" RowDefinitions="Auto,*" RowSpacing="12">
+        <!-- ==================== 3. FLUJOS ==================== -->
+        <Grid IsVisible="{Binding IsWorkflowsSection}" RowDefinitions="Auto,*" RowSpacing="16">
           <StackPanel Grid.Row="0" Spacing="2">
-            <TextBlock Classes="section-title" Text="Flujos de Trabajo (Workflows Encadenados)" />
-            <TextBlock Classes="muted" Text="Encadena múltiples operaciones PDF y de conversión en recetas locales reutilizables (programado para Fase 6)." />
+            <TextBlock Classes="section-title" Text="Flujos de trabajo" />
+            <TextBlock Classes="muted" FontSize="12" Text="Automatiza varios pasos seguidos en una sola receta reutilizable (Fase 6)." />
           </StackPanel>
 
-          <Border Grid.Row="1" Classes="panel" Padding="20" VerticalAlignment="Top">
-            <StackPanel Spacing="12">
-              <TextBlock Classes="eyebrow" Text="EJEMPLO DE RECETA ENCADENADA" />
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="elevated" Padding="10,6"><TextBlock Text="1. Unir PDFs" /></Border>
-                <TextBlock Text="→" VerticalAlignment="Center" Foreground="{StaticResource BrushAccentAmber}" FontWeight="Bold" />
-                <Border Classes="elevated" Padding="10,6"><TextBlock Text="2. Comprimir (Equilibrada)" /></Border>
-                <TextBlock Text="→" VerticalAlignment="Center" Foreground="{StaticResource BrushAccentAmber}" FontWeight="Bold" />
-                <Border Classes="elevated" Padding="10,6"><TextBlock Text="3. Numerar páginas" /></Border>
-                <TextBlock Text="→" VerticalAlignment="Center" Foreground="{StaticResource BrushAccentAmber}" FontWeight="Bold" />
-                <Border Classes="elevated" Padding="10,6"><TextBlock Text="4. Proteger AES-256" /></Border>
-              </StackPanel>
-              <TextBlock Classes="muted" Text="Las recetas se guardarán en JSON local sin dependencias externas y reutilizarán tu política de salida segura." />
+          <Border Grid.Row="1" Classes="panel" Padding="24" VerticalAlignment="Top" MaxWidth="760" HorizontalAlignment="Left">
+            <StackPanel Spacing="14">
+              <TextBlock Classes="eyebrow" Text="EJEMPLO DE RECETA" />
+              <WrapPanel Orientation="Horizontal">
+                <Border Classes="elevated" Padding="12,8" Margin="0,0,8,8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IconMerge}" Width="14" Height="14" Foreground="{StaticResource BrushAccentAmber}" />
+                    <TextBlock Text="Unir PDFs" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="{StaticResource BrushTextSecondary}" />
+                <Border Classes="elevated" Padding="12,8" Margin="0,0,8,8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IconCompress}" Width="14" Height="14" Foreground="{StaticResource BrushAccentAmber}" />
+                    <TextBlock Text="Comprimir" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="{StaticResource BrushTextSecondary}" />
+                <Border Classes="elevated" Padding="12,8" Margin="0,0,8,8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" Foreground="{StaticResource BrushAccentAmber}" />
+                    <TextBlock Text="Numerar" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="{StaticResource BrushTextSecondary}" />
+                <Border Classes="elevated" Padding="12,8" Margin="0,0,8,8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IconShield}" Width="14" Height="14" Foreground="{StaticResource BrushAccentAmber}" />
+                    <TextBlock Text="Proteger AES-256" />
+                  </StackPanel>
+                </Border>
+              </WrapPanel>
             </StackPanel>
           </Border>
         </Grid>
 
-        <!-- ==================== VISTA 4: MOTORES LOCALES ==================== -->
+        <!-- ==================== 4. MOTORES LOCALES ==================== -->
         <Panel IsVisible="{Binding IsEnginesSection}">
-          <Grid DataContext="{Binding EnginesVm}" x:DataType="vm:EnginesViewModel" RowDefinitions="Auto,Auto,*" RowSpacing="12">
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="section-title" Text="Gestor de Motores Locales" />
-              <TextBlock Classes="muted" Text="{Binding SummaryText}" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <Button Content="Abrir carpeta bin/" Click="OnOpenPortableBinClick" />
-              <Button Classes="primary" Content="Reescanear motores" Command="{Binding ScanCommand}" />
-            </StackPanel>
+          <Grid DataContext="{Binding EnginesVm}" x:DataType="vm:EnginesViewModel" RowDefinitions="Auto,*" RowSpacing="14">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section-title" Text="Motores locales" />
+                <TextBlock Classes="muted" FontSize="12" Text="{Binding SummaryText}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Click="OnOpenPortableBinClick" ToolTip.Tip="{Binding PortableBinPath}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconFolderOpen}" Width="14" Height="14" />
+                    <TextBlock Text="Carpeta bin/" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="primary" Command="{Binding ScanCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconUpdate}" Width="14" Height="14" />
+                    <TextBlock Text="Reescanear" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <Border Grid.Row="1" Classes="panel" Padding="0">
+              <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding Engines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EngineItemViewModel">
+                      <Border BorderBrush="{StaticResource BrushBorderDefault}" BorderThickness="0,0,0,1" Padding="14,11" ToolTip.Tip="{Binding ResolvedPathDisplay}">
+                        <Grid ColumnDefinitions="175,*,110,122" ColumnSpacing="12" VerticalAlignment="Center">
+                          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                            <Ellipse Width="6" Height="6" Fill="{Binding StatusLedColor}" VerticalAlignment="Center" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding CategoriesUnlocked}" TextTrimming="CharacterEllipsis" />
+                          <Border Grid.Column="2" Classes="badge" HorizontalAlignment="Left">
+                            <TextBlock Classes="mono" FontSize="11" Text="{Binding SourceLabel}" />
+                          </Border>
+                          <Button Grid.Column="3"
+                                  IsVisible="{Binding !IsInstalled}"
+                                  IsEnabled="{Binding !IsInstalling}"
+                                  HorizontalAlignment="Right"
+                                  Command="{Binding $parent[ItemsControl].((vm:EnginesViewModel)DataContext).InstallEngineCommand}"
+                                  CommandParameter="{Binding}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <PathIcon Data="{StaticResource IconDownload}" Width="13" Height="13" />
+                              <TextBlock FontSize="12" Text="Instalar" />
+                            </StackPanel>
+                          </Button>
+                          <StackPanel Grid.Column="3" IsVisible="{Binding IsInstalled}" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                            <PathIcon Data="{StaticResource IconCheck}" Width="14" Height="14" Foreground="{StaticResource BrushStatusOk}" />
+                            <TextBlock FontSize="12" Foreground="{StaticResource BrushStatusOk}" Text="Listo" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
           </Grid>
-
-          <Border Grid.Row="1" Classes="elevated" Padding="12,8">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Classes="eyebrow" VerticalAlignment="Center" Text="PRIORIDAD DE BÚSQUEDA:" />
-              <TextBlock Classes="mono muted" FontSize="12" Text="{Binding PortableBinPath, StringFormat='1) {0}   →   2) PATH sistema   →   3) Rutas estándar Windows'}" />
-            </StackPanel>
-          </Border>
-
-          <Border Grid.Row="2" Classes="panel" Padding="0">
-            <ScrollViewer>
-              <ItemsControl ItemsSource="{Binding Engines}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EngineItemViewModel">
-                    <Border BorderBrush="{StaticResource BrushBorderDefault}" BorderThickness="0,0,0,1" Padding="12,10">
-                      <Grid ColumnDefinitions="180,115,*,230,136" ColumnSpacing="10" VerticalAlignment="Center">
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                          <Ellipse Width="6" Height="6" Fill="{Binding StatusLedColor}" VerticalAlignment="Center" />
-                          <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
-                        </StackPanel>
-                        <Border Grid.Column="1" Classes="badge" HorizontalAlignment="Left">
-                          <TextBlock Classes="mono" FontSize="11" Text="{Binding SourceLabel}" />
-                        </Border>
-                        <StackPanel Grid.Column="2" Spacing="2">
-                          <TextBlock FontSize="12" Text="{Binding CategoriesUnlocked}" TextWrapping="Wrap" />
-                          <TextBlock Classes="mono muted" FontSize="11" Text="{Binding ResolvedPathDisplay}" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <TextBlock Grid.Column="3" Classes="mono muted" FontSize="11" Text="{Binding VersionDisplay}" TextTrimming="CharacterEllipsis" />
-                        <Button Grid.Column="4"
-                                Content="Instalar (winget)"
-                                IsVisible="{Binding !IsInstalled}"
-                                IsEnabled="{Binding !IsInstalling}"
-                                Command="{Binding $parent[ItemsControl].((vm:EnginesViewModel)DataContext).InstallEngineCommand}"
-                                CommandParameter="{Binding}" />
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </Border>
-        </Grid>
         </Panel>
 
-        <!-- ==================== VISTA 5: AUTOACTUALIZACIÓN DESDE GIT ==================== -->
+        <!-- ==================== 5. ACTUALIZACIONES GIT ==================== -->
         <Panel IsVisible="{Binding IsUpdatesSection}">
-          <Grid DataContext="{Binding UpdatesVm}" x:DataType="vm:UpdatesViewModel" RowDefinitions="Auto,Auto,*" RowSpacing="12">
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="section-title" Text="Autoactualización desde Git" />
-              <TextBlock Classes="muted" Text="Actualización local segura bajo demanda, con backup automático previo al reemplazo y reversión en un clic." />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <Border Classes="badge" VerticalAlignment="Center">
-                <TextBlock Classes="mono" Text="{Binding CurrentVersion, StringFormat='Actual: {0}'}" />
-              </Border>
-              <Border Classes="badge" VerticalAlignment="Center">
-                <TextBlock Classes="mono" Foreground="{StaticResource BrushAccentAmber}" Text="{Binding LatestVersionDisplay, StringFormat='Remoto: {0}'}" />
-              </Border>
-            </StackPanel>
-          </Grid>
+          <ScrollViewer DataContext="{Binding UpdatesVm}" x:DataType="vm:UpdatesViewModel">
+            <StackPanel Spacing="14" MaxWidth="780" HorizontalAlignment="Left">
 
-          <!-- Panel de configuración Git -->
-          <Border Grid.Row="1" Classes="panel" Padding="14">
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
-              <Grid Grid.Row="0" ColumnDefinitions="150,230,120,*" ColumnSpacing="10">
-                <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="Modo de actualización:" />
-                <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedModeIndex, Mode=TwoWay}">
-                  <ComboBoxItem Content="Git local + Compilar (.NET)" />
-                  <ComboBoxItem Content="Releases remotos (GitHub/Git)" />
-                </ComboBox>
-                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Rama estable:" />
-                <TextBox Grid.Column="3" FontFamily="{StaticResource FontMono}" Text="{Binding Branch, Mode=TwoWay}" />
-              </Grid>
-
-              <Grid Grid.Row="1" ColumnDefinitions="150,*" ColumnSpacing="10">
-                <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="URL repositorio Git:" />
-                <TextBox Grid.Column="1" FontFamily="{StaticResource FontMono}" Text="{Binding RepositoryUrl, Mode=TwoWay}" Watermark="https://github.com/usuario/conversor-universal.git" />
-              </Grid>
-
-              <Grid Grid.Row="2" ColumnDefinitions="150,*,Auto" ColumnSpacing="10">
-                <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="Ruta repo local:" />
-                <TextBox Grid.Column="1" FontFamily="{StaticResource FontMono}" Text="{Binding LocalRepoPath, Mode=TwoWay}" />
-                <Button Grid.Column="2" Content="Autodetectar .git" Command="{Binding AutoDetectRepoCommand}" />
-              </Grid>
-
-              <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                  <CheckBox Content="Seguir tags semánticos (v*)" IsChecked="{Binding UseSemanticTags, Mode=TwoWay}" />
-                  <CheckBox Content="Comprobar al iniciar (desactivado por defecto)" IsChecked="{Binding CheckOnStartup, Mode=TwoWay}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                  <Button Content="Guardar ajustes" Command="{Binding SaveConfigCommand}" />
-                  <Button Content="Buscar actualizaciones" IsEnabled="{Binding !IsBusy}" Command="{Binding CheckUpdatesCommand}" />
-                  <Button Classes="primary" Content="Actualizar y reiniciar" IsEnabled="{Binding CanApplyUpdate}" Command="{Binding ApplyUpdateCommand}" />
-                </StackPanel>
-              </Grid>
-            </Grid>
-          </Border>
-
-          <!-- Estado, Changelog, Backups y Log técnico -->
-          <Grid Grid.Row="2" ColumnDefinitions="*,340" ColumnSpacing="12">
-            <Border Grid.Column="0" Classes="panel" Padding="14">
-              <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
-                <TextBlock Grid.Row="0" FontWeight="SemiBold" Text="{Binding StatusMessage}" TextWrapping="Wrap" />
-                <TextBlock Grid.Row="1" Classes="mono muted" FontSize="11" Text="{Binding LastCommandDisplay, StringFormat='$ {0}'}" />
-                <TextBlock Grid.Row="2" Classes="eyebrow" Text="REGISTRO TÉCNICO Y CAMBIOS PENDIENTES" Margin="0,6,0,0" />
-                <ScrollViewer Grid.Row="3">
-                  <StackPanel Spacing="8">
-                    <ItemsControl ItemsSource="{Binding ChangelogLines}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                          <TextBlock Classes="mono" FontSize="12" Text="{Binding}" />
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBox IsReadOnly="True"
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap"
-                             FontFamily="{StaticResource FontMono}"
-                             FontSize="11"
-                             MinHeight="120"
-                             Text="{Binding TechnicalOutput}" />
+              <!-- Tarjeta principal limpia y directa -->
+              <Border Classes="panel" Padding="20">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" VerticalAlignment="Center">
+                  <Image Grid.Column="0" Source="avares://Recast/Assets/recast-logo.png" Width="42" Height="42" />
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="Recast" FontSize="18" FontWeight="Bold" />
+                      <Border Classes="badge" VerticalAlignment="Center">
+                        <TextBlock Classes="mono" FontSize="11" Text="{Binding CurrentVersion}" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Classes="muted" FontSize="13" Text="{Binding StatusMessage}" TextWrapping="Wrap" />
                   </StackPanel>
-                </ScrollViewer>
-              </Grid>
-            </Border>
-
-            <Border Grid.Column="1" Classes="panel" Padding="14">
-              <Grid RowDefinitions="Auto,*" RowSpacing="8">
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                  <TextBlock Classes="eyebrow" VerticalAlignment="Center" Text="BACKUPS LOCALES (ROLLBACK)" />
-                  <Button Grid.Column="1" Content="Refrescar" Padding="8,3" FontSize="11" Command="{Binding RefreshBackupsCommand}" />
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button IsEnabled="{Binding !IsBusy}" Command="{Binding CheckUpdatesCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource IconUpdate}" Width="14" Height="14" />
+                        <TextBlock Text="Buscar" />
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="primary" IsEnabled="{Binding CanApplyUpdate}" Command="{Binding ApplyUpdateCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14" />
+                        <TextBlock Text="Actualizar" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
                 </Grid>
-                <ScrollViewer Grid.Row="1">
+              </Border>
+
+              <!-- Configuración avanzada y backups colapsados por defecto -->
+              <Expander Header="Configuración avanzada de Git, backups y registro técnico" IsExpanded="False" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="14" Margin="4,10,4,4">
+                  <Grid ColumnDefinitions="140,220,90,*" ColumnSpacing="10">
+                    <TextBlock Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="Modo:" />
+                    <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedModeIndex, Mode=TwoWay}">
+                      <ComboBoxItem Content="Git local + Compilar" />
+                      <ComboBoxItem Content="Releases GitHub / Git" />
+                    </ComboBox>
+                    <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" Text="Rama:" />
+                    <TextBox Grid.Column="3" FontFamily="{StaticResource FontMono}" Text="{Binding Branch, Mode=TwoWay}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="140,*" ColumnSpacing="10">
+                    <TextBlock Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="URL repositorio:" />
+                    <TextBox Grid.Column="1" FontFamily="{StaticResource FontMono}" Text="{Binding RepositoryUrl, Mode=TwoWay}" Watermark="https://github.com/usuario/recast.git" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="10">
+                    <TextBlock Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="Ruta repo local:" />
+                    <TextBox Grid.Column="1" FontFamily="{StaticResource FontMono}" Text="{Binding LocalRepoPath, Mode=TwoWay}" />
+                    <Button Grid.Column="2" Content="Detectar .git" Command="{Binding AutoDetectRepoCommand}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                      <CheckBox Content="Seguir tags semánticos (v*)" IsChecked="{Binding UseSemanticTags, Mode=TwoWay}" />
+                      <CheckBox Content="Comprobar al iniciar" IsChecked="{Binding CheckOnStartup, Mode=TwoWay}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Guardar" Command="{Binding SaveConfigCommand}" />
+                  </Grid>
+
+                  <Border Height="1" Background="{StaticResource BrushBorderDefault}" />
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Classes="eyebrow" VerticalAlignment="Center" Text="BACKUPS LOCALES (REVERTIR)" />
+                    <Button Grid.Column="1" Classes="icon-btn" Command="{Binding RefreshBackupsCommand}" ToolTip.Tip="Refrescar backups">
+                      <PathIcon Data="{StaticResource IconHistory}" Width="14" Height="14" />
+                    </Button>
+                  </Grid>
+
                   <ItemsControl ItemsSource="{Binding LocalBackups}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="upd:LocalBackupEntry">
                         <Border Classes="elevated" Padding="10,8" Margin="0,0,0,6">
                           <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Grid.Column="0" Spacing="2">
-                              <TextBlock Classes="mono" FontSize="12" Text="{Binding VersionLabel}" />
-                              <TextBlock Classes="muted" FontSize="11" Text="{Binding CreatedAt, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}" />
-                            </StackPanel>
+                            <TextBlock Grid.Column="0" Classes="mono" FontSize="12" VerticalAlignment="Center" Text="{Binding VersionLabel}" />
                             <Button Grid.Column="1"
                                     Content="Revertir"
                                     Padding="8,4"
@@ -478,56 +598,67 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                </ScrollViewer>
-              </Grid>
-            </Border>
-          </Grid>
-        </Grid>
+
+                  <TextBlock Classes="mono muted" FontSize="11" Text="{Binding LastCommandDisplay, StringFormat='$ {0}'}" />
+                  <TextBox IsReadOnly="True"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           FontFamily="{StaticResource FontMono}"
+                           FontSize="11"
+                           MinHeight="84"
+                           Text="{Binding TechnicalOutput}" />
+                </StackPanel>
+              </Expander>
+
+            </StackPanel>
+          </ScrollViewer>
         </Panel>
 
       </Grid>
+
+      <!-- =================================================================== -->
+      <!-- REGISTRO TÉCNICO PLEGABLE (OCULTO POR DEFECTO)                      -->
+      <!-- =================================================================== -->
+      <Border Grid.Row="2"
+              IsVisible="{Binding IsLogDrawerExpanded}"
+              Background="{StaticResource BrushBgSurface}"
+              BorderBrush="{StaticResource BrushBorderDefault}"
+              BorderThickness="0,1,0,0"
+              Height="132"
+              Padding="14,8">
+        <Grid RowDefinitions="Auto,*" RowSpacing="6">
+          <TextBlock Grid.Row="0" Classes="eyebrow" Text="REGISTRO TÉCNICO" />
+          <ScrollViewer Grid.Row="1">
+            <ItemsControl ItemsSource="{Binding ActivityLogs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Classes="mono muted" FontSize="11" Text="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- =================================================================== -->
+      <!-- BARRA DE ESTADO INFERIOR SLIM                                       -->
+      <!-- =================================================================== -->
+      <Border Grid.Row="3"
+              Background="{StaticResource BrushBgSurface}"
+              BorderBrush="{StaticResource BrushBorderDefault}"
+              BorderThickness="0,1,0,0"
+              Padding="14,5">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Grid.Column="0" Classes="muted" FontSize="11" VerticalAlignment="Center" Text="{Binding StatusBarMessage}" />
+          <Button Grid.Column="1" Classes="icon-btn" Padding="8,3" Command="{Binding ToggleLogDrawerCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconTerminal}" Width="13" Height="13" />
+              <TextBlock FontSize="11" Text="Registro" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+
     </Grid>
-
-    <!-- ===================================================================== -->
-    <!-- CAJÓN INFERIOR PLEGABLE DE REGISTRO TÉCNICO / COMANDOS                -->
-    <!-- ===================================================================== -->
-    <Border Grid.Row="2"
-            IsVisible="{Binding IsLogDrawerExpanded}"
-            Background="{StaticResource BrushBgSurface}"
-            BorderBrush="{StaticResource BrushBorderDefault}"
-            BorderThickness="0,1,0,0"
-            Height="132"
-            Padding="12,8">
-      <Grid RowDefinitions="Auto,*" RowSpacing="6">
-        <TextBlock Grid.Row="0" Classes="eyebrow" Text="REGISTRO TÉCNICO EN VIVO (COMANDOS Y EVENTOS)" />
-        <ScrollViewer Grid.Row="1">
-          <ItemsControl ItemsSource="{Binding ActivityLogs}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="x:String">
-                <TextBlock Classes="mono muted" FontSize="11" Text="{Binding}" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-      </Grid>
-    </Border>
-
-    <!-- ===================================================================== -->
-    <!-- BARRA DE ESTADO INFERIOR                                              -->
-    <!-- ===================================================================== -->
-    <Border Grid.Row="3"
-            Background="{StaticResource BrushBgElevated}"
-            BorderBrush="{StaticResource BrushBorderDefault}"
-            BorderThickness="0,1,0,0"
-            Padding="14,6">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="{Binding StatusBarMessage}" />
-        <Button Grid.Column="1"
-                Content="Mostrar / Ocultar log técnico"
-                Padding="8,3"
-                FontSize="11"
-                Command="{Binding ToggleLogDrawerCommand}" />
-      </Grid>
-    </Border>
   </Grid>
 </Window>

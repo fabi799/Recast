@@ -12,15 +12,15 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 New-Item -ItemType Directory -Path $installerDir -Force | Out-Null
 
-$issPath = Join-Path $installerDir "ConversorUniversal.iss"
+$issPath = Join-Path $installerDir "Recast.iss"
 $issContent = @"
 [Setup]
-AppName=Conversor Universal
+AppName=Recast
 AppVersion=0.2.0
-DefaultDirName={autopf}\Conversor Universal
-DefaultGroupName=Conversor Universal
+DefaultDirName={autopf}\Recast
+DefaultGroupName=Recast
 OutputDir=.
-OutputBaseFilename=ConversorUniversal-Setup-0.2.0
+OutputBaseFilename=Recast-Setup-0.2.0
 Compression=lzma
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -29,8 +29,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Source: "..\portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Conversor Universal"; Filename: "{app}\ConversorUniversal.exe"
-Name: "{autodesktop}\Conversor Universal"; Filename: "{app}\ConversorUniversal.exe"
+Name: "{group}\Recast"; Filename: "{app}\Recast.exe"
+Name: "{autodesktop}\Recast"; Filename: "{app}\Recast.exe"
 "@
 
 Set-Content -Path $issPath -Value $issContent -Encoding UTF8

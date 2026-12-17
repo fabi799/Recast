@@ -208,4 +208,60 @@
     <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
   </Style>
 
+  <!-- Botones compactos con icono -->
+  <Style Selector="Button.icon-btn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="7,6" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
+  </Style>
+
+  <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderDefault}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+  </Style>
+
+  <!-- Píldoras de filtro de categoría (Suite PDF) -->
+  <Style Selector="Button.pill">
+    <Setter Property="Background" Value="{StaticResource BrushBgSurface}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="Button.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrushBgElevated}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+  </Style>
+
+  <Style Selector="Button.pill.active">
+    <Setter Property="Background" Value="#2B251B" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushAccentAmber}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushAccentAmber}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- Flyout limpio para opciones de ruta I/O -->
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Background" Value="{StaticResource BrushBgSurface}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="14" />
+  </Style>
+
+  <!-- Expander discreto para configuración avanzada -->
+  <Style Selector="Expander">
+    <Setter Property="Background" Value="{StaticResource BrushBgSurface}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushBorderDefault}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
 </Styles>

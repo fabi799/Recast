@@ -296,7 +296,7 @@ public sealed class GitSelfUpdateService
             try
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ConversorUniversal", "0.2.0"));
+                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.2.0"));
 
                 using var response = await http.GetAsync(apiUrl, ct).ConfigureAwait(false);
                 var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -461,7 +461,7 @@ public sealed class GitSelfUpdateService
             {
                 Emit($"Descargando {check.DownloadAssetUrl} ...");
                 using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ConversorUniversal", "0.2.0"));
+                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.2.0"));
 
                 var fileName = Path.GetFileName(new Uri(check.DownloadAssetUrl).LocalPath);
                 var downloadPath = Path.Combine(StagingDirectory, fileName);
@@ -477,7 +477,7 @@ public sealed class GitSelfUpdateService
                 }
                 else
                 {
-                    File.Copy(downloadPath, Path.Combine(stagedBinDir, "ConversorUniversal.exe"), overwrite: true);
+                    File.Copy(downloadPath, Path.Combine(stagedBinDir, "Recast.exe"), overwrite: true);
                 }
             }
             catch (Exception ex)
@@ -537,12 +537,12 @@ public sealed class GitSelfUpdateService
             }
         }
 
-        var stagedExe = Path.Combine(stagedBinDir, "ConversorUniversal.exe");
+        var stagedExe = Path.Combine(stagedBinDir, "Recast.exe");
         if (!File.Exists(stagedExe))
         {
             return new UpdateApplyResult(
                 false, false,
-                "No se encontró ConversorUniversal.exe en la carpeta de staging tras preparar la actualización.",
+                "No se encontró Recast.exe en la carpeta de staging tras preparar la actualización.",
                 log.ToString());
         }
 
@@ -619,7 +619,7 @@ Get-ChildItem -Path $targetDir -File -ErrorAction SilentlyContinue | ForEach-Obj
 
 Copy-Item -Path (Join-Path $sourceDir '*') -Destination $targetDir -Recurse -Force
 
-$exe = Join-Path $targetDir 'ConversorUniversal.exe'
+$exe = Join-Path $targetDir 'Recast.exe'
 if (Test-Path $exe) {
     Start-Process -FilePath $exe -WorkingDirectory $targetDir
 }

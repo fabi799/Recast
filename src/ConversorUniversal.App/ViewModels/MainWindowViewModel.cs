@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,12 +13,65 @@ using ConversorUniversal.Core.Updates;
 
 namespace ConversorUniversal.App.ViewModels;
 
-public sealed record PdfToolBlueprint(
-    string Category,
-    string Name,
-    string Description,
-    string RequiredEngineId,
-    string TargetPhase);
+public sealed partial class PdfToolItemViewModel : ViewModelBase
+{
+    public string Category { get; }
+    public string Name { get; }
+    public string Description { get; }
+    public string RequiredEngineId { get; }
+    public string TargetPhase { get; }
+    public StreamGeometry? IconGeometry { get; }
+
+    [ObservableProperty]
+    private bool _isEngineReady;
+
+    public string EngineLedColor => IsEngineReady ? "#4ADE80" : "#52524C";
+    public string EngineStatusTooltip => IsEngineReady
+        ? $"Motor '{RequiredEngineId}' listo localmente."
+        : $"Requiere instalar '{RequiredEngineId}' en la pestaña Motores.";
+
+    public PdfToolItemViewModel(
+        string category,
+        string name,
+        string description,
+        string requiredEngineId,
+        string targetPhase,
+        string iconResourceKey)
+    {
+        Category = category;
+        Name = name;
+        Description = description;
+        RequiredEngineId = requiredEngineId;
+        TargetPhase = targetPhase;
+
+        if (Application.Current is not null &&
+            Application.Current.TryFindResource(iconResourceKey, out var res) &&
+            res is StreamGeometry geom)
+        {
+            IconGeometry = geom;
+        }
+    }
+
+    partial void OnIsEngineReadyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(EngineLedColor));
+        OnPropertyChanged(nameof(EngineStatusTooltip));
+    }
+}
+
+public sealed partial class PdfCategoryFilterViewModel : ViewModelBase
+{
+    public string Name { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public PdfCategoryFilterViewModel(string name, bool isSelected = false)
+    {
+        Name = name;
+        _isSelected = isSelected;
+    }
+}
 
 public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
@@ -26,6 +81,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly WatchFolderService _watchFolderService;
     private readonly EngineDiscoveryService _engineDiscovery;
     private readonly GitSelfUpdateService _gitSelfUpdateService;
+    private readonly List<PdfToolItemViewModel> _allPdfTools = [];
 
     public string AppVersion => "v0.2.0";
 
@@ -39,7 +95,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsEnginesSection => ActiveSection == "Motores";
     public bool IsUpdatesSection => ActiveSection == "Actualizaciones";
 
-    // Barra superior persistente de Rutas I/O
+    // Estado de lote
+    public bool HasFiles => LoadedFiles.Count > 0;
+    public bool HasNoFiles => LoadedFiles.Count == 0;
+
+    [ObservableProperty]
+    private string _enginesBadgeText = "0/11";
+
+    // Barra superior slim de Rutas I/O
     [ObservableProperty]
     private string _defaultInputFolder = string.Empty;
 
@@ -66,16 +129,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private string _defaultTargetExtension = ".pdf";
 
-    // Inspector y Log técnico plegable
+    public string OutputModeBadge => SelectedOutputModeIndex switch
+    {
+        1 => "Junto al original",
+        2 => "Carpeta del lote",
+        _ => "Carpeta fija"
+    };
+
+    // Registro técnico plegado por defecto para no saturar la pantalla
     [ObservableProperty]
-    private bool _isLogDrawerExpanded = true;
+    private bool _isLogDrawerExpanded = false;
 
     [ObservableProperty]
-    private string _statusBarMessage = "Estudio Grafito listo · 100 % local · Política anticolisión segura activa.";
+    private string _statusBarMessage = "Recast listo · 100 % local · Originales protegidos";
 
     public ObservableCollection<InputFileItemViewModel> LoadedFiles { get; } = [];
     public ObservableCollection<string> ActivityLogs { get; } = [];
-    public ObservableCollection<PdfToolBlueprint> PdfTools { get; } = [];
+    public ObservableCollection<PdfCategoryFilterViewModel> PdfCategories { get; } = [];
+    public ObservableCollection<PdfToolItemViewModel> FilteredPdfTools { get; } = [];
 
     public IReadOnlyList<string> QuickTargetExtensions { get; } =
     [
@@ -95,6 +166,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _gitSelfUpdateService = new GitSelfUpdateService();
 
         EnginesVm = new EnginesViewModel(_engineDiscovery, AppendLog);
+        EnginesVm.ScanCompleted += (_, _) => RefreshEngineBadges();
+
         UpdatesVm = new UpdatesViewModel(
             _gitSelfUpdateService,
             _settings,
@@ -102,6 +175,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             AppendLog,
             hasActiveJobs: () => false,
             requestAppShutdown: RequestShutdown);
+
+        LoadedFiles.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasFiles));
+            OnPropertyChanged(nameof(HasNoFiles));
+        };
 
         LoadSettingsIntoProperties();
         PopulatePdfCatalog();
@@ -114,7 +193,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             _watchFolderService.Start(DefaultInputFolder);
         }
 
-        AppendLog($"[Sistema] Conversor Universal {AppVersion} iniciado (Estudio Grafito · .NET 10 + Avalonia 11).");
+        AppendLog($"[Sistema] Recast {AppVersion} iniciado (Estudio Grafito · .NET 10 + Avalonia 11).");
         _ = EnginesVm.ScanAsync();
 
         if (_settings.GitUpdate.CheckOnStartup)
@@ -135,27 +214,71 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void PopulatePdfCatalog()
     {
-        PdfTools.Add(new PdfToolBlueprint("Organizar", "Unir PDF", "Combinar varios PDF reordenándolos antes de fusionar.", "qpdf", "Fase 3"));
-        PdfTools.Add(new PdfToolBlueprint("Organizar", "Dividir PDF", "Separar por rangos, cada N páginas o páginas sueltas.", "qpdf", "Fase 3"));
-        PdfTools.Add(new PdfToolBlueprint("Organizar", "Organizador visual", "Cuadrícula de miniaturas drag & drop para reordenar, rotar o borrar.", "poppler", "Fase 3"));
-        PdfTools.Add(new PdfToolBlueprint("Organizar", "Escaneo / Fotos a PDF", "Recorte, enderezado y mejora de contraste a PDF.", "magick", "Fase 3"));
+        string[] cats = ["Todas", "Organizar", "Optimizar", "A PDF", "Desde PDF", "Editar", "Seguridad"];
+        foreach (var cat in cats)
+        {
+            PdfCategories.Add(new PdfCategoryFilterViewModel(cat, cat == "Todas"));
+        }
 
-        PdfTools.Add(new PdfToolBlueprint("Optimizar", "Comprimir PDF", "3 niveles: compresión extrema, equilibrada y alta calidad.", "ghostscript", "Fase 3"));
-        PdfTools.Add(new PdfToolBlueprint("Optimizar", "Reparar PDF", "Reconstrucción de tablas XREF y recuperación de PDFs dañados.", "qpdf", "Fase 3"));
-        PdfTools.Add(new PdfToolBlueprint("Optimizar", "OCR PDF Local", "Reconocimiento óptico de texto multilingüe 100 % offline.", "tesseract", "Fase 3"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Organizar", "Unir PDF", "Combina varios PDF en el orden que elijas.", "qpdf", "Fase 3", "IconMerge"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Organizar", "Dividir PDF", "Separa por rangos, cada N páginas o páginas sueltas.", "qpdf", "Fase 3", "IconMerge"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Organizar", "Organizador visual", "Miniaturas drag & drop para reordenar, rotar o borrar.", "poppler", "Fase 3", "IconPdf"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Organizar", "Escaneo a PDF", "Recorte, enderezado y contraste desde fotos.", "magick", "Fase 3", "IconImage"));
 
-        PdfTools.Add(new PdfToolBlueprint("Convertir a PDF", "Imágenes a PDF", "JPG, PNG, WEBP, TIFF, HEIC con tamaño de página y márgenes.", "magick", "Fase 4"));
-        PdfTools.Add(new PdfToolBlueprint("Convertir a PDF", "Office y HTML a PDF", "DOCX/ODT, PPTX/ODP, XLSX/ODS y HTML a PDF.", "libreoffice", "Fase 4"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Optimizar", "Comprimir PDF", "3 niveles: extrema, equilibrada y alta calidad.", "ghostscript", "Fase 3", "IconCompress"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Optimizar", "Reparar PDF", "Reconstruye tablas XREF y recupera archivos dañados.", "qpdf", "Fase 3", "IconEngine"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Optimizar", "OCR PDF Local", "Convierte escaneos en texto buscable sin nube.", "tesseract", "Fase 3", "IconPdf"));
 
-        PdfTools.Add(new PdfToolBlueprint("Convertir desde PDF", "PDF a JPG/PNG", "Renderizado con DPI configurable o extracción de imágenes incrustadas.", "poppler", "Fase 4"));
-        PdfTools.Add(new PdfToolBlueprint("Convertir desde PDF", "PDF a Word / PPT / Excel", "Conversión a DOCX, PPTX y extracción de tablas a XLSX.", "libreoffice", "Fase 4"));
-        PdfTools.Add(new PdfToolBlueprint("Convertir desde PDF", "PDF a PDF/A y Markdown", "Archivado PDF/A y exportación limpia a .md.", "ghostscript", "Fase 4"));
+        _allPdfTools.Add(new PdfToolItemViewModel("A PDF", "Imágenes a PDF", "JPG, PNG, WEBP, TIFF, HEIC con márgenes y formato.", "magick", "Fase 4", "IconImage"));
+        _allPdfTools.Add(new PdfToolItemViewModel("A PDF", "Office y HTML a PDF", "Word, PowerPoint, Excel y HTML a PDF local.", "libreoffice", "Fase 4", "IconPdf"));
 
-        PdfTools.Add(new PdfToolBlueprint("Editar", "Rotar, Numerar y Marca de agua", "Rotación por página, numeración, marca de agua texto/imagen y recorte.", "qpdf", "Fase 5"));
-        PdfTools.Add(new PdfToolBlueprint("Editar", "Editor básico y Formularios", "Añadir texto, formas, anotaciones y rellenar campos interactivos.", "poppler", "Fase 5"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF a JPG / PNG", "Renderizado con DPI configurable o extraer imágenes.", "poppler", "Fase 4", "IconImage"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF a Word / PPT / Excel", "Exporta a DOCX, PPTX o extrae tablas a XLSX.", "libreoffice", "Fase 4", "IconConvert"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF/A y Markdown", "Archivado PDF/A o exportación limpia a .md.", "ghostscript", "Fase 4", "IconPdf"));
 
-        PdfTools.Add(new PdfToolBlueprint("Seguridad", "Proteger y Desbloquear", "Cifrado AES-256 con permisos y eliminación de contraseña conocida.", "qpdf", "Fase 5"));
-        PdfTools.Add(new PdfToolBlueprint("Seguridad", "Firmar, Censurar y Comparar", "Firma visual + certificado .p12/.pfx, censura permanente real y diff.", "qpdf", "Fase 5"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Editar", "Rotar, Numerar y Marca de agua", "Rotación, numeración, marca de agua y recorte.", "qpdf", "Fase 5", "IconEdit"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Editar", "Editor y Formularios", "Anotaciones, texto, formas y rellenado de campos.", "poppler", "Fase 5", "IconEdit"));
+
+        _allPdfTools.Add(new PdfToolItemViewModel("Seguridad", "Proteger y Desbloquear", "Cifrado AES-256 con permisos o quitar contraseña.", "qpdf", "Fase 5", "IconShield"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Seguridad", "Firmar, Censurar y Comparar", "Firma visual/.p12, censura real permanente y diff.", "qpdf", "Fase 5", "IconShield"));
+
+        ApplyPdfFilter("Todas");
+    }
+
+    private void RefreshEngineBadges()
+    {
+        var installed = EnginesVm.Engines.Count(e => e.IsInstalled);
+        EnginesBadgeText = $"{installed}/{EnginesVm.Engines.Count}";
+
+        foreach (var tool in _allPdfTools)
+        {
+            tool.IsEngineReady = EnginesVm.IsEngineInstalled(tool.RequiredEngineId);
+        }
+    }
+
+    [RelayCommand]
+    private void FilterPdfCategory(PdfCategoryFilterViewModel? selected)
+    {
+        if (selected is null) return;
+        foreach (var c in PdfCategories)
+        {
+            c.IsSelected = ReferenceEquals(c, selected);
+        }
+
+        ApplyPdfFilter(selected.Name);
+    }
+
+    private void ApplyPdfFilter(string category)
+    {
+        FilteredPdfTools.Clear();
+        var items = category == "Todas"
+            ? _allPdfTools
+            : _allPdfTools.Where(t => t.Category.Equals(category, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var item in items)
+        {
+            FilteredPdfTools.Add(item);
+        }
     }
 
     partial void OnActiveSectionChanged(string value)
@@ -189,11 +312,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             AppendLog(started
                 ? $"[Watch Folder] Vigilando activamente: {DefaultInputFolder}"
                 : $"[Watch Folder] No se pudo activar sobre: {DefaultInputFolder}");
+            StatusBarMessage = started ? "Watch Folder activo" : "No se pudo activar Watch Folder";
         }
         else
         {
             _watchFolderService.Stop();
             AppendLog("[Watch Folder] Desactivado.");
+            StatusBarMessage = "Watch Folder desactivado";
         }
     }
 
@@ -209,6 +334,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     partial void OnSelectedOutputModeIndexChanged(int value)
     {
         _settings.OutputMode = (OutputDestinationMode)Math.Clamp(value, 0, 2);
+        OnPropertyChanged(nameof(OutputModeBadge));
         SaveSettings();
         RecalculateAllOutputPreviews();
     }
@@ -254,21 +380,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         if (string.IsNullOrWhiteSpace(DefaultInputFolder) || !Directory.Exists(DefaultInputFolder))
         {
-            StatusBarMessage = $"La carpeta de entrada no existe todavía: {DefaultInputFolder}";
+            StatusBarMessage = "La carpeta de entrada configurada no existe todavía.";
             AppendLog($"[Entrada] Carpeta inexistente: {DefaultInputFolder}");
             return;
         }
 
         var files = Directory.EnumerateFiles(DefaultInputFolder, "*", SearchOption.TopDirectoryOnly).ToList();
         AddPaths(files);
-        StatusBarMessage = $"Cargados {files.Count} archivo(s) desde la carpeta de entrada.";
+        StatusBarMessage = files.Count > 0
+            ? $"Cargados {files.Count} archivo(s) desde Entrada."
+            : "La carpeta de entrada está vacía.";
     }
 
     [RelayCommand]
     private void ClearLoadedFiles()
     {
         LoadedFiles.Clear();
-        StatusBarMessage = "Lista de archivos vaciada.";
+        StatusBarMessage = "Lista vaciada.";
     }
 
     [RelayCommand]
@@ -310,7 +438,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (added > 0)
         {
             RecalculateAllOutputPreviews();
-            StatusBarMessage = $"{added} archivo(s) añadidos ({LoadedFiles.Count} en lista).";
+            StatusBarMessage = $"{LoadedFiles.Count} archivo(s) listos en el lote.";
             AppendLog($"[Entrada] Añadidos {added} archivo(s) al lote.");
         }
     }
@@ -333,8 +461,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             if (TryAddSingleFile(fullPath))
             {
                 RecalculateAllOutputPreviews();
-                AppendLog($"[Watch Folder] Nuevo archivo detectado: {Path.GetFileName(fullPath)}");
-                StatusBarMessage = $"Watch Folder detectó: {Path.GetFileName(fullPath)}";
+                AppendLog($"[Watch Folder] Detectado: {Path.GetFileName(fullPath)}");
+                StatusBarMessage = $"Watch Folder añadió: {Path.GetFileName(fullPath)}";
             }
         });
     }
@@ -357,11 +485,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
             item.ResolvedOutputPreview = resolved.DisplayPath;
             item.RoutingBadge = resolved.Skipped
-                ? "Omitir (existe)"
+                ? "Omitir"
                 : resolved.ProtectedOriginal
-                    ? "Original protegido"
+                    ? "Protegido"
                     : resolved.WasRenamed
-                        ? "Renombrado seguro"
+                        ? "Renombrado"
                         : "Listo";
         }
     }
@@ -387,7 +515,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
         catch
         {
-            // Keep UI responsive even if disk is temporarily busy.
+            // Keep UI responsive.
         }
     }
 

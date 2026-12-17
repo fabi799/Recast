@@ -1,9 +1,9 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** Fase 1 (`v0.2.0`) completada — Lista para iniciar Fase 2 (`v0.3.0`)  
+**Fase actual:** Fase 1 (`v0.2.0` + refinamiento UX **Recast** en `dev`) — Esperando comprobación visual del usuario antes de iniciar Fase 2 (`v0.3.0`)  
 **Rama activa:** `dev`  
-**Estado:** Compilable a `.exe` portable, 24/24 pruebas xUnit aprobadas, smoke test del `.exe` verificado.
+**Estado:** Renombrado a **Recast** (`Recast.exe`), icono propio integrado (`recast.ico` / `recast-logo.png`), interfaz simplificada con iconos vectoriales, 24/24 pruebas xUnit aprobadas y smoke test de `Recast.exe` verificado.
 
 ---
 
