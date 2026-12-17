@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** **Parche `v1.0.1` publicado en `main` y GitHub Releases** (listo para probar el autoactualizador desde `v1.0.0`)  
+**Fase actual:** **Parche `v1.0.2` publicado en `main` y GitHub Releases**  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 104/104 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, **63/63 conversiones reales OK**, `Recast-Setup-1.0.1.exe` + `Recast-Portable-1.0.1-win-x64.zip` + `SHA256SUMS.txt` publicados.
+**Estado:** 104/104 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, **Releases GitHub por defecto** en Actualizaciones y **selector nativo de Windows** en ambos botones de carpeta I/O; `Recast-Setup-1.0.2.exe` + `Recast-Portable-1.0.2-win-x64.zip` + `SHA256SUMS.txt` publicados.
 
 ---
 
@@ -70,10 +70,14 @@
      - *Suite PDF real:* `PDF → DOCX/PPTX` (LibreOffice `soffice.com`), `PDF → MD/XLSX` (nativo), `PDF → PNG` (Poppler), `Comprimir Balanced` (`6,27 → 4,68 MB`, Ghostscript), `PDF/A-2b` (Ghostscript XMP), `Reparar XREF` + `Proteger AES-256 (@argsfile)` + `Desbloquear` (QPDF), `Censura 300 DPI` (Poppler + `PdfPig` 0 fugas).
   5. **Selector de temas sin scrollbar innecesario:** `MainWindow.axaml` rediseñado en cuadrícula simétrica **3×3** (`Width="560"`) con `FlyoutPresenterTheme` (`ScrollViewer.VerticalScrollBarVisibility="Disabled"`).
 
+- **Mejoras UX (`v1.0.2`):**
+  1. **Actualizaciones en modo `Releases GitHub / Git` por defecto:** `AppSettings` inicia en `GitUpdateMode.GitHubRelease` y `UpdatesViewModel` migra automáticamente configuraciones heredadas de `v1.0.0`/`v1.0.1` sin repositorio `.git` local.
+  2. **Selector nativo de Windows en ambos botones de carpeta I/O:** tanto el botón de carpeta de Entrada como el botón de carpeta de Salida abren el diálogo nativo de Windows para elegir carpeta (con resolución resiliente del directorio ancestro más cercano), moviendo «Abrir carpeta de salida en el Explorador» al menú desplegable de opciones de salida.
+
 ---
 
 ## 2. Qué queda pendiente
-- Probar el autoactualizador integrado (`v1.0.0` → `v1.0.1`) y revisar `02_SPEC_APUNTES_A_MARKDOWN_IA.md` para la siguiente iteración en `dev`.
+- Revisar `02_SPEC_APUNTES_A_MARKDOWN_IA.md` para la siguiente iteración en `dev`.
 
 ---
 
@@ -101,3 +105,4 @@
 | `v0.9.0-rc1` | `main` | **Fase 6 completa (Release Candidate):** Motor de **Flujos encadenados** (`Core/Workflows`), 4 plantillas integradas, cero contraseñas en JSON, UI `WorkflowsView` multi-tema (0 HEX hardcodeados) + asignación opt-in a Watch Folder, `SHA256SUMS.txt` automático en scripts + verificación en `GitSelfUpdateService`, `README.md` final en español, **103/103 tests xUnit** (0 advertencias) y paquete portable autocontenido + smoke test verificados. | `git checkout v0.9.0-rc1`<br>`git switch -c recuperacion-v0.9.0-rc1 v0.9.0-rc1`<br>`git checkout dev; git reset --hard v0.9.0-rc1` |
 | `v1.0.0` | `main` | **Versión definitiva `v1.0.0`:** Convertidor Universal + Suite PDF completa + Flujos encadenados + 9 temas + Portabilidad total + Autoactualización Git con verificación `SHA256SUMS.txt`. **103/103 pruebas xUnit** (0 advertencias), `Recast-Setup-1.0.0.exe` (Inno Setup 6.7.3) + `Recast-Portable-1.0.0-win-x64.zip` + `SHA256SUMS.txt` generados y borrador de Release en GitHub listo. | `git checkout v1.0.0`<br>`git switch -c recuperacion-v1.0.0 v1.0.0`<br>`git checkout dev; git reset --hard v1.0.0` |
 | `v1.0.1` | `main` | **Parche de estabilidad real en Windows:** 0 ventanas CMD (`WindowStyle.Hidden` + `StandardInput` cerrado), LibreOffice `soffice.com` silencioso (`PDF→DOCX` 5,90 MB), Ghostscript `10.08.1` portable sin admin, Poppler detectado a profundidad 6 (`Library\bin`), 7-Zip completo, **63/63 conversiones reales OK** (`qa-samples`), selector de temas 3×3 sin scrollbar, **104/104 pruebas xUnit** y Release `v1.0.1` publicada en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.1`<br>`git switch -c recuperacion-v1.0.1 v1.0.1`<br>`git checkout dev; git reset --hard v1.0.1` |
+| `v1.0.2` | `main` | **Parche UX (Actualizador + Selector de carpetas):** modo `Releases GitHub / Git` por defecto (con migración automática desde `v1.0.0`/`v1.0.1` sin `.git` local), ambos botones de carpeta Entrada/Salida abren el selector nativo de carpetas de Windows (con `PickFolderAsync` blindado), **104/104 pruebas xUnit** (0 advertencias) y Release pública `v1.0.2` en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.2`<br>`git switch -c recuperacion-v1.0.2 v1.0.2`<br>`git checkout dev; git reset --hard v1.0.2` |
