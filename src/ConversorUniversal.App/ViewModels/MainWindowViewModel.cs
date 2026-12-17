@@ -113,7 +113,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly ConversionQueueManager _queueManager;
     private readonly List<PdfToolItemViewModel> _allPdfTools = [];
 
-    public string AppVersion => "v0.3.2";
+    public string AppVersion => "v0.4.0";
     public string ExecutionModeBadge => _runtimeEnv.IsPortable ? "Portable" : "Instalado";
 
     [ObservableProperty]
@@ -214,6 +214,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     public EnginesViewModel EnginesVm { get; }
     public UpdatesViewModel UpdatesVm { get; }
+    public PdfSuiteViewModel PdfSuiteVm { get; }
 
     public event EventHandler<string>? RequestOpenFileLocation;
 
@@ -234,9 +235,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _queueManager.QueueStateChanged += OnQueueStateChanged;
 
         EnginesVm = new EnginesViewModel(_engineDiscovery, AppendLog);
+        PdfSuiteVm = new PdfSuiteViewModel(
+            _engineDiscovery,
+            _outputResolver,
+            getRouting: BuildCurrentRoutingOptions,
+            getBatchFolder: () => BatchCustomOutputFolder,
+            appendLog: AppendLog,
+            openFileLocation: path => RequestOpenFileLocation?.Invoke(this, path));
+
         EnginesVm.ScanCompleted += (_, _) =>
         {
             RefreshEngineBadges();
+            PdfSuiteVm.RefreshEngineReadiness(EnginesVm.IsEngineInstalled);
             if (!_settings.OnboardingCompleted && EnginesVm.HasMissingEssentialEngines)
             {
                 ShowOnboarding = true;
@@ -806,6 +816,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             RecalculateSingleOutputPreview(item);
         }
     }
+
+    private OutputRoutingOptions BuildCurrentRoutingOptions() => new(
+        DefaultOutputFolder,
+        (OutputDestinationMode)Math.Clamp(SelectedOutputModeIndex, 0, 2),
+        (SubfolderMode)Math.Clamp(SelectedSubfolderModeIndex, 0, 2),
+        (CollisionPolicy)Math.Clamp(SelectedCollisionPolicyIndex, 0, 2));
 
     private void RecalculateSingleOutputPreview(InputFileItemViewModel item)
     {

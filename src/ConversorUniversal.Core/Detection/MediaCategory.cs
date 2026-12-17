@@ -21,8 +21,10 @@ public enum ConversionRoute
     VideoAudioFfmpeg = 2,
     ImageMagick = 3,
     Archive7Zip = 4,
-    DocumentUpcoming = 5,
-    PdfUpcoming = 6
+    DocumentLibreOffice = 5,
+    DocumentPandoc = 6,
+    EbookCalibre = 7,
+    PdfUpcoming = 8
 }
 
 public sealed record DetectedFileInfo(

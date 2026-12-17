@@ -72,13 +72,61 @@ public static class FormatCompatibilityRegistry
         new(".zst", "ZST", MediaCategory.Archive, ConversionRoute.Archive7Zip, "7zip", true)
     ];
 
-    private static readonly FormatTargetOption[] DocumentTargets =
+    private static readonly FormatTargetOption[] WordDocumentTargets =
     [
-        new(".pdf", "PDF (Fase 3)", MediaCategory.Pdf, ConversionRoute.DocumentUpcoming, "libreoffice", false),
-        new(".docx", "DOCX (Fase 3)", MediaCategory.Document, ConversionRoute.DocumentUpcoming, "libreoffice", false),
-        new(".md", "Markdown (Fase 3)", MediaCategory.Document, ConversionRoute.DocumentUpcoming, "pandoc", false),
-        new(".html", "HTML (Fase 3)", MediaCategory.Document, ConversionRoute.DocumentUpcoming, "pandoc", false),
-        new(".txt", "TXT (Fase 3)", MediaCategory.Document, ConversionRoute.DocumentUpcoming, "pandoc", false)
+        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".docx", "DOCX", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".odt", "ODT", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".rtf", "RTF", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".html", "HTML", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".txt", "TXT", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".md", "Markdown", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".epub", "EPUB", MediaCategory.Ebook, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".rst", "RST", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".tex", "LaTeX", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true)
+    ];
+
+    private static readonly FormatTargetOption[] SpreadsheetTargets =
+    [
+        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".xlsx", "XLSX", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".ods", "ODS", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".csv", "CSV", MediaCategory.StructuredData, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".html", "HTML", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true)
+    ];
+
+    private static readonly FormatTargetOption[] PresentationTargets =
+    [
+        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".pptx", "PPTX", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".odp", "ODP", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".html", "HTML", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true)
+    ];
+
+    private static readonly FormatTargetOption[] MarkupDocumentTargets =
+    [
+        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".docx", "DOCX", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".odt", "ODT", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".rtf", "RTF", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".html", "HTML", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".md", "Markdown", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".txt", "TXT", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".rst", "RST", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".tex", "LaTeX", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
+        new(".epub", "EPUB", MediaCategory.Ebook, ConversionRoute.DocumentPandoc, "pandoc", true)
+    ];
+
+    private static readonly FormatTargetOption[] EbookTargets =
+    [
+        new(".epub", "EPUB", MediaCategory.Ebook, ConversionRoute.EbookCalibre, "calibre", true),
+        new(".mobi", "MOBI", MediaCategory.Ebook, ConversionRoute.EbookCalibre, "calibre", true),
+        new(".azw3", "AZW3", MediaCategory.Ebook, ConversionRoute.EbookCalibre, "calibre", true),
+        new(".fb2", "FB2", MediaCategory.Ebook, ConversionRoute.EbookCalibre, "calibre", true),
+        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.EbookCalibre, "calibre", true),
+        new(".docx", "DOCX", MediaCategory.Document, ConversionRoute.EbookCalibre, "calibre", true),
+        new(".html", "HTML", MediaCategory.Document, ConversionRoute.EbookCalibre, "calibre", true),
+        new(".txt", "TXT", MediaCategory.Document, ConversionRoute.EbookCalibre, "calibre", true)
     ];
 
     private static readonly FormatTargetOption[] PdfTargets =
@@ -105,14 +153,15 @@ public static class FormatCompatibilityRegistry
             MediaCategory.Audio => AudioTargets,
             MediaCategory.StructuredData => StructuredDataTargets,
             MediaCategory.Archive => ArchiveTargets,
-            MediaCategory.Document or MediaCategory.Ebook => DocumentTargets,
+            MediaCategory.Document => GetDocumentTargetsForFormat(source.FormatId),
+            MediaCategory.Ebook => EbookTargets,
             MediaCategory.Pdf => PdfTargets,
             _ => []
         };
 
-        // Para datos estructurados y archivos comprimidos evitamos ofrecer el mismo formato exacto por defecto;
+        // Para datos estructurados, comprimidos, documentos y ebooks evitamos ofrecer el mismo formato exacto;
         // para vídeo/audio/imagen permitimos re-codificación al mismo formato pero ordenamos distintos primero.
-        if (source.Category is MediaCategory.StructuredData or MediaCategory.Archive)
+        if (source.Category is MediaCategory.StructuredData or MediaCategory.Archive or MediaCategory.Document or MediaCategory.Ebook)
         {
             return candidates
                 .Where(t => !t.Extension.Equals(source.CanonicalExtension, StringComparison.OrdinalIgnoreCase))
@@ -243,6 +292,14 @@ public static class FormatCompatibilityRegistry
         ".pdf" => "PDF",
         ".srt" or ".ass" or ".vtt" => "subtítulos",
         _ => "ese formato"
+    };
+
+    private static FormatTargetOption[] GetDocumentTargetsForFormat(string formatId) => formatId.ToLowerInvariant() switch
+    {
+        "xlsx" or "xls" or "ods" => SpreadsheetTargets,
+        "pptx" or "ppt" or "odp" => PresentationTargets,
+        "md" or "html" or "txt" or "rst" or "tex" => MarkupDocumentTargets,
+        _ => WordDocumentTargets
     };
 
     private static string NormalizeExtension(string ext)
