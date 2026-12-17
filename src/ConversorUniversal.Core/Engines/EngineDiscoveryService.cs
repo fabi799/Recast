@@ -48,8 +48,8 @@ public sealed class EngineDiscoveryService
 
     public async Task<EngineStatus> ProbeEngineAsync(EngineDefinition engine, CancellationToken cancellationToken = default)
     {
-        // 1. Prioridad máxima: carpeta bin/ de usuario o portable
-        var portableMatch = FindInDirectoryTree(_portableBinDirectory, engine.ExecutableNames, maxDepth: 3);
+        // 1. Prioridad máxima: carpeta bin/ de usuario o portable (profundidad 6 para poppler/Library/bin/)
+        var portableMatch = FindInDirectoryTree(_portableBinDirectory, engine.ExecutableNames, maxDepth: 6);
         if (portableMatch is not null)
         {
             var version = await TryReadVersionAsync(portableMatch, engine.VersionArgs, cancellationToken).ConfigureAwait(false);
@@ -59,7 +59,7 @@ public sealed class EngineDiscoveryService
         // 1b. Carpeta bin/ embebida junto al ejecutable (Setup.exe con -IncludeEngines)
         if (!string.IsNullOrWhiteSpace(_bundledBinDirectory))
         {
-            var bundledMatch = FindInDirectoryTree(_bundledBinDirectory, engine.ExecutableNames, maxDepth: 3);
+            var bundledMatch = FindInDirectoryTree(_bundledBinDirectory, engine.ExecutableNames, maxDepth: 6);
             if (bundledMatch is not null)
             {
                 var version = await TryReadVersionAsync(bundledMatch, engine.VersionArgs, cancellationToken).ConfigureAwait(false);
@@ -78,7 +78,7 @@ public sealed class EngineDiscoveryService
         // 3. Rutas estándar de Windows
         foreach (var root in engine.StandardSearchRoots)
         {
-            var standardMatch = FindInDirectoryTree(root, engine.ExecutableNames, maxDepth: 3);
+            var standardMatch = FindInDirectoryTree(root, engine.ExecutableNames, maxDepth: 6);
             if (standardMatch is not null)
             {
                 var version = await TryReadVersionAsync(standardMatch, engine.VersionArgs, cancellationToken).ConfigureAwait(false);
@@ -102,6 +102,8 @@ public sealed class EngineDiscoveryService
                 "install",
                 "--id", engine.WingetId,
                 "--exact",
+                "--silent",
+                "--disable-interactivity",
                 "--accept-package-agreements",
                 "--accept-source-agreements"
             ]);

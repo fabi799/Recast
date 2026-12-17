@@ -109,7 +109,9 @@ public static class EngineCatalog
                 Path.Combine(ProgramFiles, "gs"),
                 Path.Combine(ProgramFilesX86, "gs")
             ],
-            Pack: EnginePack.Essential),
+            Pack: EnginePack.Essential,
+            DirectPortableApiOrUrl: "https://api.github.com/repos/ArtifexSoftware/ghostpdl-downloads/releases/latest",
+            AssetNamePattern: "w64.exe"),
         new EngineDefinition(
             Id: "poppler",
             DisplayName: "Poppler (pdftoppm)",
@@ -145,9 +147,9 @@ public static class EngineCatalog
         new EngineDefinition(
             Id: "7zip",
             DisplayName: "7-Zip",
-            ExecutableNames: ["7z.exe", "7zr.exe"],
+            ExecutableNames: ["7z.exe", "7za.exe", "7zr.exe"],
             WingetId: "7zip.7zip",
-            CategoriesUnlocked: "Archivos comprimidos (ZIP, 7Z, TAR, GZ, BZ2, XZ, ZST y extracción desde RAR)",
+            CategoriesUnlocked: "Archivos comprimidos (ZIP, 7Z, TAR, GZ, BZ2, XZ y extracción desde RAR)",
             VersionArgs: ["--help"],
             IsOptional: false,
             StandardSearchRoots:
@@ -156,7 +158,8 @@ public static class EngineCatalog
                 Path.Combine(ProgramFilesX86, "7-Zip")
             ],
             Pack: EnginePack.Essential,
-            DirectPortableApiOrUrl: "https://www.7-zip.org/a/7zr.exe"),
+            DirectPortableApiOrUrl: "https://api.github.com/repos/ip7z/7zip/releases/latest",
+            AssetNamePattern: "-extra.7z"),
         new EngineDefinition(
             Id: "tesseract",
             DisplayName: "Tesseract OCR",
@@ -174,7 +177,7 @@ public static class EngineCatalog
         new EngineDefinition(
             Id: "libreoffice",
             DisplayName: "LibreOffice",
-            ExecutableNames: ["soffice.exe"],
+            ExecutableNames: ["soffice.com", "soffice.exe"],
             WingetId: "TheDocumentFoundation.LibreOffice",
             CategoriesUnlocked: "Documentos Office (DOCX/XLSX/PPTX/ODT) y conversión Office ↔ PDF",
             VersionArgs: ["--version"],

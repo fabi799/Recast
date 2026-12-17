@@ -48,10 +48,8 @@ public sealed class VideoAudioConverter : IFileConverter
         // 2. Conversión a Audio (o extracción de audio desde vídeo)
         if (AudioExtensions.Contains(dst))
         {
-            if (source.Category == MediaCategory.Video)
-            {
-                args.Add("-vn");
-            }
+            // Descartar siempre pistas de vídeo o carátulas incrustadas (mjpeg en MP3/M4A) para evitar errores en OGG/OPUS/WMA
+            args.Add("-vn");
 
             var bitrate = $"{Math.Clamp(options.AudioBitrateKbps, 64, 512)}k";
             switch (dst)
@@ -121,7 +119,7 @@ public sealed class VideoAudioConverter : IFileConverter
                 args.AddRange(["-c:v", "wmv2", "-c:a", "wmav2"]);
                 break;
             default:
-                args.AddRange(["-c:v", "libx264", "-preset", "medium", "-crf", "22", "-c:a", "aac", "-b:a", "192k"]);
+                args.AddRange(["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "22", "-c:a", "aac", "-b:a", "192k"]);
                 break;
         }
 
@@ -172,8 +170,15 @@ public sealed class VideoAudioConverter : IFileConverter
 
         if (!runRes.IsSuccess)
         {
+            var friendlyError = runRes.Cancelled
+                ? "Cancelado."
+                : SubtitleExtensions.Contains(request.TargetExtension.TrimStart('.')) &&
+                  (techLog.Contains("matches no streams", StringComparison.OrdinalIgnoreCase) ||
+                   techLog.Contains("does not contain any stream", StringComparison.OrdinalIgnoreCase))
+                    ? "El vídeo de origen no contiene ninguna pista de subtítulos para extraer."
+                    : "FFmpeg devolvió un error durante la conversión.";
             return new ConversionResult(false, false, runRes.Cancelled, null,
-                runRes.Cancelled ? "Cancelado." : "FFmpeg devolvió un error durante la conversión.",
+                friendlyError,
                 runRes.CommandLineDisplay, techLog, sw.Elapsed);
         }
 

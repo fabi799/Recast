@@ -18,10 +18,12 @@ public sealed record EngineInstallResult(
 public sealed class PortableEngineDownloader
 {
     private readonly EngineDiscoveryService _discovery;
+    private readonly ProcessRunner _runner;
 
-    public PortableEngineDownloader(EngineDiscoveryService discovery)
+    public PortableEngineDownloader(EngineDiscoveryService discovery, ProcessRunner? runner = null)
     {
         _discovery = discovery;
+        _runner = runner ?? new ProcessRunner();
     }
 
     public static bool VerifySha256(string filePath, string expectedSha256Hex)
@@ -113,6 +115,17 @@ public sealed class PortableEngineDownloader
                         {
                             installedExe = ExtractZipToEngineFolder(downloadedFile, targetEngineDir, engine.ExecutableNames);
                         }
+                        else if (fileName.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
+                        {
+                            installedExe = await Extract7zArchiveToEngineFolderAsync(
+                                downloadedFile, targetEngineDir, enginesBinDir, engine.ExecutableNames, Emit, cancellationToken).ConfigureAwait(false);
+                        }
+                        else if (engine.Id.Equals("ghostscript", StringComparison.OrdinalIgnoreCase) &&
+                                 fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        {
+                            installedExe = await ExtractGhostscriptInstallerPortablyAsync(
+                                downloadedFile, targetEngineDir, enginesBinDir, engine.ExecutableNames, Emit, cancellationToken).ConfigureAwait(false);
+                        }
                         else
                         {
                             Directory.CreateDirectory(targetEngineDir);
@@ -155,8 +168,12 @@ public sealed class PortableEngineDownloader
                 $"{engine.DisplayName} instalado correctamente vía winget.", log.ToString());
         }
 
+        var errDetail = !string.IsNullOrWhiteSpace(wingetRes.StdErr) ? wingetRes.StdErr : wingetRes.StdOut;
+        var firstErrLine = errDetail
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault() ?? $"código {wingetRes.ExitCode}";
         return new EngineInstallResult(false, engine.Id, "Winget", null,
-            $"No se pudo instalar {engine.DisplayName} automáticamente (código {wingetRes.ExitCode}).", log.ToString());
+            $"No se pudo instalar {engine.DisplayName}: {firstErrLine}", log.ToString());
     }
 
     public async Task<IReadOnlyList<EngineInstallResult>> InstallPackAsync(
@@ -224,17 +241,232 @@ public sealed class PortableEngineDownloader
         }
 
         var pattern = engine.AssetNamePattern ?? ".zip";
+        var requiredExt = pattern.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? ".exe"
+            : pattern.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)
+                ? ".7z"
+                : ".zip";
+
         foreach (var asset in assets.EnumerateArray())
         {
             var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
             if (name.Contains(pattern, StringComparison.OrdinalIgnoreCase) &&
-                name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                name.EndsWith(requiredExt, StringComparison.OrdinalIgnoreCase))
             {
                 return asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
             }
         }
 
         return null;
+    }
+
+    private async Task<string?> Extract7zArchiveToEngineFolderAsync(
+        string archive7zPath,
+        string targetEngineDir,
+        string enginesBinDir,
+        IReadOnlyList<string> expectedExecutables,
+        Action<string> emit,
+        CancellationToken ct)
+    {
+        var extractor = await Ensure7zExtractorAsync(enginesBinDir, requireNsisSupport: false, emit, ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(extractor))
+        {
+            emit("[Portable] No se pudo obtener 7zr/7za para descomprimir el archivo .7z.");
+            return null;
+        }
+
+        // If extractor itself lives inside targetEngineDir (e.g. upgrading 7zr.exe -> 7za.exe), copy to temp first!
+        string? tempExtractorDir = null;
+        if (extractor.StartsWith(targetEngineDir, StringComparison.OrdinalIgnoreCase))
+        {
+            tempExtractorDir = Path.Combine(Path.GetTempPath(), "recast_extcopy_" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(tempExtractorDir);
+            var copiedExe = Path.Combine(tempExtractorDir, Path.GetFileName(extractor));
+            File.Copy(extractor, copiedExe, overwrite: true);
+            extractor = copiedExe;
+        }
+
+        try
+        {
+            if (Directory.Exists(targetEngineDir))
+            {
+                try { Directory.Delete(targetEngineDir, recursive: true); } catch { }
+            }
+
+            Directory.CreateDirectory(targetEngineDir);
+            var res = await _runner.RunAsync(
+                new ProcessRunRequest(extractor, ["x", archive7zPath, $"-o{targetEngineDir}", "-y"]),
+                emit,
+                ct).ConfigureAwait(false);
+
+            if (!res.IsSuccess)
+            {
+                emit($"[Portable] Falló la extracción .7z: {res.StdErr}");
+                return null;
+            }
+
+            return FindPreferredExecutable(targetEngineDir, expectedExecutables);
+        }
+        finally
+        {
+            if (tempExtractorDir is not null)
+            {
+                try { Directory.Delete(tempExtractorDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private async Task<string?> ExtractGhostscriptInstallerPortablyAsync(
+        string gsInstallerExePath,
+        string targetEngineDir,
+        string enginesBinDir,
+        IReadOnlyList<string> expectedExecutables,
+        Action<string> emit,
+        CancellationToken ct)
+    {
+        // 1. Prefer 100% portable NSIS extraction via 7za.exe/7z.exe (zero UAC, zero admin, zero GUI!)
+        var extractor = await Ensure7zExtractorAsync(enginesBinDir, requireNsisSupport: true, emit, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(extractor))
+        {
+            if (Directory.Exists(targetEngineDir))
+            {
+                try { Directory.Delete(targetEngineDir, recursive: true); } catch { }
+            }
+
+            Directory.CreateDirectory(targetEngineDir);
+            emit($"[Portable] Extrayendo Ghostscript sin admin mediante {Path.GetFileName(extractor)}…");
+            var extract = await _runner.RunAsync(
+                new ProcessRunRequest(extractor, ["x", gsInstallerExePath, $"-o{targetEngineDir}", "-y"]),
+                emit,
+                ct).ConfigureAwait(false);
+
+            var found = FindPreferredExecutable(targetEngineDir, expectedExecutables);
+            if (!string.IsNullOrWhiteSpace(found))
+            {
+                return found;
+            }
+
+            emit($"[Portable] Extracción NSIS no encontró gswin64c.exe (exit={extract.ExitCode}).");
+        }
+
+        // 2. Fallback: silent NSIS install to a no-space temp dir, then copy into bin/ghostscript
+        var tempInstallDir = Path.Combine(Path.GetTempPath(), "recast_gs_" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Directory.CreateDirectory(tempInstallDir);
+            emit("[Portable] Ejecutando instalador silencioso de Ghostscript (/S)…");
+            var run = await _runner.RunAsync(
+                new ProcessRunRequest(gsInstallerExePath, ["/S", "/NCRC", $"/D={tempInstallDir}"]),
+                emit,
+                ct).ConfigureAwait(false);
+
+            var foundInTemp = FindPreferredExecutable(tempInstallDir, expectedExecutables);
+            if (!string.IsNullOrWhiteSpace(foundInTemp))
+            {
+                if (Directory.Exists(targetEngineDir))
+                {
+                    try { Directory.Delete(targetEngineDir, recursive: true); } catch { }
+                }
+
+                CopyDirectoryRecursive(tempInstallDir, targetEngineDir);
+                return FindPreferredExecutable(targetEngineDir, expectedExecutables);
+            }
+
+            emit($"[Portable] Instalador silencioso Ghostscript no generó gswin64c.exe (exit={run.ExitCode}).");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempInstallDir)) Directory.Delete(tempInstallDir, recursive: true); } catch { }
+        }
+
+        return null;
+    }
+
+    private async Task<string?> Ensure7zExtractorAsync(
+        string enginesBinDir,
+        bool requireNsisSupport,
+        Action<string> emit,
+        CancellationToken ct)
+    {
+        // Check if full 7z.exe or 7za.exe is already installed
+        var status = await _discovery.ProbeByIdAsync("7zip", ct).ConfigureAwait(false);
+        if (status is { IsInstalled: true, ResolvedPath: not null })
+        {
+            var exeName = Path.GetFileName(status.ResolvedPath);
+            if (!requireNsisSupport || !exeName.Equals("7zr.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return status.ResolvedPath;
+            }
+        }
+
+        // Download lightweight 7zr.exe into temp to extract 7z*-extra.7z (which contains x64\7za.exe supporting NSIS + ZIP + TAR + GZ + BZ2)
+        var tempBoot = Path.Combine(Path.GetTempPath(), "recast_7zboot_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempBoot);
+        try
+        {
+            var sevenZrPath = Path.Combine(tempBoot, "7zr.exe");
+            emit("[Portable] Descargando extractor auxiliar 7zr.exe…");
+            await DownloadFileWithProgressAsync("https://www.7-zip.org/a/7zr.exe", sevenZrPath, _ => { }, ct).ConfigureAwait(false);
+
+            if (!requireNsisSupport)
+            {
+                return sevenZrPath;
+            }
+
+            var sevenZipDef = EngineCatalog.All.First(e => e.Id == "7zip");
+            var extraUrl = await ResolveDownloadUrlAsync(sevenZipDef, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(extraUrl)) return null;
+
+            var extra7z = Path.Combine(tempBoot, "7z-extra.7z");
+            await DownloadFileWithProgressAsync(extraUrl, extra7z, _ => { }, ct).ConfigureAwait(false);
+
+            var target7zDir = Path.Combine(enginesBinDir, "7zip");
+            Directory.CreateDirectory(target7zDir);
+            var res = await _runner.RunAsync(
+                new ProcessRunRequest(sevenZrPath, ["x", extra7z, $"-o{target7zDir}", "-y"]),
+                emit,
+                ct).ConfigureAwait(false);
+
+            if (res.IsSuccess)
+            {
+                return FindPreferredExecutable(target7zDir, ["7z.exe", "7za.exe"]);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            emit($"[Portable] Error preparando extractor 7za: {ex.Message}");
+        }
+
+        return null;
+    }
+
+    private static string? FindPreferredExecutable(string rootDir, IReadOnlyList<string> executableNames)
+    {
+        if (!Directory.Exists(rootDir)) return null;
+        foreach (var exe in executableNames)
+        {
+            var candidates = Directory.EnumerateFiles(rootDir, exe, SearchOption.AllDirectories).ToList();
+            // Prefer x64 builds when multiple architectures exist (e.g. 7z-extra has x64\7za.exe and 7za.exe)
+            var x64 = candidates.FirstOrDefault(p => p.Contains("x64", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(x64)) return x64;
+            if (candidates.Count > 0) return candidates[0];
+        }
+
+        return null;
+    }
+
+    private static void CopyDirectoryRecursive(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        foreach (var file in Directory.EnumerateFiles(sourceDir))
+        {
+            File.Copy(file, Path.Combine(destinationDir, Path.GetFileName(file)), overwrite: true);
+        }
+
+        foreach (var dir in Directory.EnumerateDirectories(sourceDir))
+        {
+            CopyDirectoryRecursive(dir, Path.Combine(destinationDir, Path.GetFileName(dir)));
+        }
     }
 
     private static async Task DownloadFileWithProgressAsync(

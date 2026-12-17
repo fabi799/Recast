@@ -38,7 +38,14 @@ public sealed class ImageConverter : IFileConverter
         {
             args.Add("-flatten");
         }
-        else if (dstExt is "jpg" or "jpeg" or "bmp")
+        else if (srcFormat is "ico" or "gif" or "tiff" or "tif" && dstExt is not "ico" and not "gif" and not "tiff" and not "pdf")
+        {
+            // Conservar solo el primer fotograma/resolución principal para evitar generar salida-0.png, salida-1.png
+            args.Add("-delete");
+            args.Add("1--1");
+        }
+
+        if (dstExt is "jpg" or "jpeg" or "bmp")
         {
             args.Add("-background");
             args.Add("white");
@@ -50,6 +57,8 @@ public sealed class ImageConverter : IFileConverter
 
         if (dstExt == "ico")
         {
+            args.Add("-resize");
+            args.Add("256x256>");
             args.Add("-define");
             args.Add("icon:auto-resize=256,128,64,48,32,16");
         }
