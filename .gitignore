@@ -133,6 +133,8 @@ temp/
 
 # --- Excepciones explícitas para assets fuente ligeros de UI ---
 !src/**/Assets/*.svg
+!src/**/Assets/*.png
+!src/**/Assets/*.ico
 !src/**/Assets/*.ttf
 !src/**/Assets/*.woff2
 !src/**/Assets/*.otf

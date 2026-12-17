@@ -29,7 +29,7 @@ public enum GitUpdateMode
 
 public sealed class GitUpdateSettings
 {
-    public string RepositoryUrl { get; set; } = string.Empty;
+    public string RepositoryUrl { get; set; } = "https://github.com/fabi799/Recast.git";
     public string Branch { get; set; } = "main";
     public string LocalRepoPath { get; set; } = string.Empty;
     public bool UseSemanticTags { get; set; } = true;

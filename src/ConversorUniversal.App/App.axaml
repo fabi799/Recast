@@ -5,7 +5,8 @@
 
   <Application.Styles>
     <FluentTheme />
-    <StyleInclude Source="avares://ConversorUniversal/Themes/EstudioGrafito.axaml" />
+    <StyleInclude Source="avares://Recast/Themes/EstudioGrafito.axaml" />
+    <StyleInclude Source="avares://Recast/Themes/Icons.axaml" />
   </Application.Styles>
 
 </Application>
