@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** **Versión `v1.0.3` publicada en `main` y GitHub Releases**  
+**Fase actual:** **Fix de descarga portable de Ghostscript en PCs limpios listo en `dev` (pendiente de publicar `v1.0.4`)**  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 131/131 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, módulo completo **«Apuntes → Markdown (IA)»** (100 % local, OCR híbrido, 2 columnas, `CleanOcrNoise`, soporte `cat`/`spa+cat`, Visión Local `localhost` y botón «Limpiar» sincronizado con la vista previa); `Recast-Setup-1.0.3.exe` + `Recast-Portable-1.0.3-win-x64.zip` + `SHA256SUMS.txt` publicados.
+**Estado:** 133/133 pruebas xUnit aprobadas, 0 advertencias/errores, fix verificado en simulación de PC limpio (`7z.exe + 7z.dll` para extracción NSIS de Ghostscript `10.08.1` + respaldo HTML de GitHub ante límite de API).
 
 ---
 
@@ -82,10 +82,14 @@
   5. **Pulido UI «Limpiar»:** el botón **«Limpiar»** de **«Apuntes → MD»** vacía también la vista previa Markdown, reinicia contadores/avisos/progreso y deshabilita **«Copiar Markdown»** cuando no hay contenido.
   6. **Verificación:** `scripts/check.ps1` **131/131 pruebas xUnit en verde (0 errores, 0 advertencias)** + pruebas reales locales sobre PDF de 68 páginas (`1,38 s`), PNG español (`0,37 s`) y PNG catalán/bilingüe `spa+cat` (`1,11 s`, 0 ventanas CMD, 0 temporales filtrados) + smoke test `Recast.exe`.
 
+- **Fix Ghostscript en PCs limpios (`dev`, post-`v1.0.3`):**
+  - **Causa raíz:** en equipos sin `7-Zip` instalado en el sistema, `7z*-extra.7z` solo incluía `7za.exe` standalone, que no soporta extraer instaladores NSIS (`gs*w64.exe`) ni archivos `.rar`.
+  - **Solución:** `EngineCatalog` y `PortableEngineDownloader` descargan y extraen `7z*-x64.exe` (vía `7zr.exe` temporal) para instalar el paquete completo `7z.exe + 7z.dll` en `bin/7zip/`, exigen `HasFull7zWithDll` para extracción NSIS de Ghostscript sin admin/UAC, añaden respaldo HTML (`releases/expanded_assets`) si la API de GitHub devuelve límite de cuota, y limpian `recast_7zboot_*` en `finally`. Verificado con **133/133 pruebas xUnit** y simulación real de `bin/` vacío (`gswin64c --version` = `10.08.1`).
+
 ---
 
 ## 2. Qué queda pendiente
-- Sin tareas pendientes inmediatas tras el cierre de `v1.0.3` en `main`. Listo para nuevas funcionalidades en `dev`.
+- Confirmación del usuario para publicar `v1.0.4` en `main` y GitHub Releases.
 
 ---
 

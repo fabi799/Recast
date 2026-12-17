@@ -159,7 +159,7 @@ public static class EngineCatalog
             ],
             Pack: EnginePack.Essential,
             DirectPortableApiOrUrl: "https://api.github.com/repos/ip7z/7zip/releases/latest",
-            AssetNamePattern: "-extra.7z"),
+            AssetNamePattern: "-x64.exe"),
         new EngineDefinition(
             Id: "tesseract",
             DisplayName: "Tesseract OCR",
