@@ -5,6 +5,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using ConversorUniversal.Core.Paths;
 using PdfSharp.Drawing;
 using PdfSharp.Fonts;
 using PdfSharp.Pdf;
@@ -37,6 +38,15 @@ public sealed record PdfSignatureVerificationResult(
     string Location,
     string Message);
 
+public sealed record PdfStructureValidationResult(
+    bool IsValid,
+    bool HasValidHeader,
+    bool HasValidXref,
+    int VerifiedObjectCount,
+    bool ByteRangeCoversEntireFileExceptContents,
+    bool CryptographicSignatureValid,
+    string Message);
+
 public sealed partial class PdfSignatureService
 {
     private const int ContentsHexCapacity = 16384; // 8192 bytes DER capacity
@@ -65,29 +75,37 @@ public sealed partial class PdfSignatureService
             var sw = Stopwatch.StartNew();
             try
             {
-                if (!File.Exists(inputPdf))
+                var extInput = WindowsPathHelper.ToExtendedPath(inputPdf);
+                var extOutput = WindowsPathHelper.ToExtendedPath(outputPdf);
+                var extImg = WindowsPathHelper.ToExtendedPath(options.SignatureImagePngPath);
+
+                if (!File.Exists(extInput))
                 {
                     return Fail(sw, $"No se encontró el archivo PDF: {inputPdf}");
                 }
 
-                if (string.IsNullOrWhiteSpace(options.SignatureImagePngPath) || !File.Exists(options.SignatureImagePngPath))
+                if (string.IsNullOrWhiteSpace(options.SignatureImagePngPath) || !File.Exists(extImg))
                 {
                     return Fail(sw, "Dibuja o importa una imagen de firma válida (PNG) antes de firmar.");
                 }
 
-                var originalBytes = new FileInfo(inputPdf).Length;
-                using var doc = PdfReader.Open(inputPdf, PdfDocumentOpenMode.Modify);
-                StampVisualAppearance(doc, options);
+                var originalBytes = new FileInfo(extInput).Length;
+                int targetPage;
+                using (var doc = PdfReader.Open(extInput, PdfDocumentOpenMode.Modify))
+                {
+                    targetPage = Math.Clamp(options.PageNumber, 1, doc.PageCount);
+                    StampVisualAppearance(doc, options);
 
-                EnsureParentDirectory(outputPdf);
-                doc.Save(outputPdf);
+                    EnsureParentDirectory(extOutput);
+                    doc.Save(extOutput);
+                }
+
                 sw.Stop();
-
-                var resultBytes = new FileInfo(outputPdf).Length;
+                var resultBytes = new FileInfo(extOutput).Length;
                 return new PdfOperationResult(
                     true,
-                    [outputPdf],
-                    $"Firma visual estampada en la página {Math.Clamp(options.PageNumber, 1, doc.PageCount)}.",
+                    [WindowsPathHelper.StripExtendedPrefix(outputPdf)],
+                    $"Firma visual estampada en la página {targetPage}.",
                     "PDFsharp (nativo): Firma visual",
                     $"Entrada: {inputPdf}\nSalida: {outputPdf}",
                     sw.Elapsed,
@@ -112,12 +130,16 @@ public sealed partial class PdfSignatureService
             var sw = Stopwatch.StartNew();
             try
             {
-                if (!File.Exists(inputPdf))
+                var extInput = WindowsPathHelper.ToExtendedPath(inputPdf);
+                var extOutput = WindowsPathHelper.ToExtendedPath(outputPdf);
+                var extPfx = WindowsPathHelper.ToExtendedPath(options.CertificatePfxPath);
+
+                if (!File.Exists(extInput))
                 {
                     return Fail(sw, $"No se encontró el archivo PDF: {inputPdf}");
                 }
 
-                if (string.IsNullOrWhiteSpace(options.CertificatePfxPath) || !File.Exists(options.CertificatePfxPath))
+                if (string.IsNullOrWhiteSpace(options.CertificatePfxPath) || !File.Exists(extPfx))
                 {
                     return Fail(sw, "Selecciona un certificado digital local válido (.p12 / .pfx).");
                 }
@@ -126,7 +148,7 @@ public sealed partial class PdfSignatureService
                 try
                 {
                     cert = X509CertificateLoader.LoadPkcs12FromFile(
-                        options.CertificatePfxPath,
+                        extPfx,
                         options.CertificatePassword,
                         X509KeyStorageFlags.Exportable);
                 }
@@ -143,15 +165,15 @@ public sealed partial class PdfSignatureService
                     }
 
                     ct.ThrowIfCancellationRequested();
-                    var originalBytes = new FileInfo(inputPdf).Length;
+                    var originalBytes = new FileInfo(extInput).Length;
 
                     // 1. Open PDF, optionally stamp visual appearance, and embed /Sig dictionary + /AcroForm /SigFlags 3
                     byte[] preparedBytes;
-                    using (var doc = PdfReader.Open(inputPdf, PdfDocumentOpenMode.Modify))
+                    using (var doc = PdfReader.Open(extInput, PdfDocumentOpenMode.Modify))
                     {
                         if (options.VisualAppearance is not null &&
                             !string.IsNullOrWhiteSpace(options.VisualAppearance.SignatureImagePngPath) &&
-                            File.Exists(options.VisualAppearance.SignatureImagePngPath))
+                            File.Exists(WindowsPathHelper.ToExtendedPath(options.VisualAppearance.SignatureImagePngPath)))
                         {
                             StampVisualAppearance(doc, options.VisualAppearance);
                         }
@@ -166,7 +188,6 @@ public sealed partial class PdfSignatureService
                         var signerName = cert.GetNameInfo(X509NameType.SimpleName, false);
                         if (string.IsNullOrWhiteSpace(signerName)) signerName = cert.Subject;
 
-                        // Create signature value dictionary (/Type /Sig)
                         var sigDict = new PdfDictionary(doc);
                         sigDict.Elements.SetName("/Type", "/Sig");
                         sigDict.Elements.SetName("/Filter", "/Adobe.PPKLite");
@@ -187,19 +208,17 @@ public sealed partial class PdfSignatureService
                         sigDict.Elements["/Contents"] = new PdfLiteral("<" + new string('0', ContentsHexCapacity) + ">");
                         doc.Internals.AddObject(sigDict);
 
-                        // Create signature widget field (/FT /Sig)
                         var sigField = new PdfDictionary(doc);
                         sigField.Elements.SetName("/Type", "/Annot");
                         sigField.Elements.SetName("/Subtype", "/Widget");
                         sigField.Elements.SetName("/FT", "/Sig");
                         sigField.Elements.SetString("/T", $"RecastSignature_{now:yyyyMMddHHmmss}");
-                        sigField.Elements.SetInteger("/F", 132); // Print + Locked
+                        sigField.Elements.SetInteger("/F", 132);
                         sigField.Elements["/V"] = sigDict.Reference!;
                         sigField.Elements["/P"] = targetPage.Reference!;
                         sigField.Elements["/Rect"] = new PdfLiteral("[0 0 0 0]");
                         doc.Internals.AddObject(sigField);
 
-                        // Attach widget to page /Annots
                         var annots = targetPage.Elements.GetArray("/Annots");
                         if (annots is null)
                         {
@@ -209,7 +228,6 @@ public sealed partial class PdfSignatureService
 
                         annots.Elements.Add(sigField.Reference!);
 
-                        // Attach field to catalog /AcroForm and set /SigFlags 3
                         var acroForm = doc.Internals.Catalog.Elements.GetDictionary("/AcroForm");
                         if (acroForm is null)
                         {
@@ -235,16 +253,21 @@ public sealed partial class PdfSignatureService
 
                     ct.ThrowIfCancellationRequested();
 
-                    // 2. Locate exact byte positions of /ByteRange placeholder and /Contents <0000...> placeholder
+                    // 2. Locate exact byte positions of /ByteRange placeholder and /Contents <0000...> inside the /Sig dict
                     var placeholderBytes = Encoding.ASCII.GetBytes(ByteRangePlaceholder);
-                    var byteRangePos = IndexOfSequence(preparedBytes, placeholderBytes);
+                    var byteRangePos = IndexOfSequence(preparedBytes, placeholderBytes, 0);
                     if (byteRangePos < 0)
                     {
                         return Fail(sw, "No se pudo localizar el marcador /ByteRange en el PDF generado.");
                     }
 
                     var contentsMarker = Encoding.ASCII.GetBytes("<" + new string('0', 64));
-                    var contentsLtPos = IndexOfSequence(preparedBytes, contentsMarker);
+                    var contentsLtPos = IndexOfSequence(preparedBytes, contentsMarker, byteRangePos);
+                    if (contentsLtPos < 0)
+                    {
+                        contentsLtPos = IndexOfSequence(preparedBytes, contentsMarker, 0);
+                    }
+
                     if (contentsLtPos < 0)
                     {
                         return Fail(sw, "No se pudo localizar el marcador /Contents en el PDF generado.");
@@ -256,8 +279,6 @@ public sealed partial class PdfSignatureService
                         return Fail(sw, "Estructura /Contents inesperada al calcular /ByteRange.");
                     }
 
-                    // Range 1: [0 .. contentsLtPos)  -> length = contentsLtPos
-                    // Range 2: [contentsGtPos + 1 .. end) -> length = preparedBytes.Length - (contentsGtPos + 1)
                     var range1Len = contentsLtPos;
                     var range2Start = contentsGtPos + 1;
                     var range2Len = preparedBytes.Length - range2Start;
@@ -268,6 +289,7 @@ public sealed partial class PdfSignatureService
                         return Fail(sw, "El tamaño del PDF excede el ancho reservado de /ByteRange.");
                     }
 
+                    // Patch in-place with identical byte length so ZERO XREF byte offsets shift!
                     var paddedByteRange = actualByteRange.PadRight(ByteRangePlaceholder.Length, ' ');
                     var paddedBytes = Encoding.ASCII.GetBytes(paddedByteRange);
                     Buffer.BlockCopy(paddedBytes, 0, preparedBytes, byteRangePos, paddedBytes.Length);
@@ -282,7 +304,7 @@ public sealed partial class PdfSignatureService
                     var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, cert)
                     {
                         DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1"), // SHA-256
-                        IncludeOption = X509IncludeOption.EndCertOnly
+                        IncludeOption = X509IncludeOption.ExcludeRoot
                     };
                     signer.SignedAttributes.Add(new Pkcs9SigningTime(DateTime.UtcNow));
                     signedCms.ComputeSignature(signer, silent: true);
@@ -297,14 +319,14 @@ public sealed partial class PdfSignatureService
                     var hexBytes = Encoding.ASCII.GetBytes(cmsHex);
                     Buffer.BlockCopy(hexBytes, 0, preparedBytes, contentsLtPos + 1, hexBytes.Length);
 
-                    EnsureParentDirectory(outputPdf);
-                    File.WriteAllBytes(outputPdf, preparedBytes);
+                    EnsureParentDirectory(extOutput);
+                    File.WriteAllBytes(extOutput, preparedBytes);
                     sw.Stop();
 
-                    var resultBytes = new FileInfo(outputPdf).Length;
+                    var resultBytes = new FileInfo(extOutput).Length;
                     return new PdfOperationResult(
                         true,
-                        [outputPdf],
+                        [WindowsPathHelper.StripExtendedPrefix(outputPdf)],
                         $"PDF firmado digitalmente (PKCS#7 / SHA-256) con certificado '{cert.GetNameInfo(X509NameType.SimpleName, false)}'.",
                         $"SignedCms PKCS#7 detached (SHA-256) — certificado: {Path.GetFileName(options.CertificatePfxPath)} (contraseña oculta)",
                         $"Entrada: {inputPdf}\nSalida: {outputPdf}\nByteRange: {actualByteRange}\nFirma DER: {cmsDer.Length} bytes",
@@ -322,20 +344,22 @@ public sealed partial class PdfSignatureService
 
     public static PdfSignatureVerificationResult VerifyDigitalSignature(string pdfPath)
     {
-        if (!File.Exists(pdfPath))
+        var extPath = WindowsPathHelper.ToExtendedPath(pdfPath);
+        if (!File.Exists(extPath))
         {
             return new PdfSignatureVerificationResult(false, false, string.Empty, null, string.Empty, string.Empty, "Archivo no encontrado.");
         }
 
-        var bytes = File.ReadAllBytes(pdfPath);
+        var bytes = File.ReadAllBytes(extPath);
         var ascii = Encoding.Latin1.GetString(bytes);
 
-        var brMatch = ByteRangeRegex().Match(ascii);
-        if (!brMatch.Success)
+        var matches = ByteRangeRegex().Matches(ascii);
+        if (matches.Count == 0)
         {
             return new PdfSignatureVerificationResult(false, false, string.Empty, null, string.Empty, string.Empty, "El PDF no contiene ningún campo /ByteRange de firma digital.");
         }
 
+        var brMatch = matches[^1];
         var offset1 = int.Parse(brMatch.Groups[1].Value, CultureInfo.InvariantCulture);
         var len1 = int.Parse(brMatch.Groups[2].Value, CultureInfo.InvariantCulture);
         var offset2 = int.Parse(brMatch.Groups[3].Value, CultureInfo.InvariantCulture);
@@ -346,7 +370,6 @@ public sealed partial class PdfSignatureService
             return new PdfSignatureVerificationResult(false, true, string.Empty, null, string.Empty, string.Empty, "Los desplazamientos de /ByteRange están corruptos o fuera de rango.");
         }
 
-        // Extract hex blob between len1 ('<') and offset2 ('>')
         var startHex = offset1 + len1;
         var endHex = offset2 - 1;
         if (bytes[startHex] != (byte)'<' || bytes[endHex] != (byte)'>')
@@ -355,7 +378,6 @@ public sealed partial class PdfSignatureService
         }
 
         var hexSpan = Encoding.ASCII.GetString(bytes, startHex + 1, endHex - startHex - 1).Trim();
-        // Trim trailing zero-padding bytes by decoding full hex (SignedCms ignores trailing BER/DER zero padding? Actually decode exact ASN.1 length!)
         var rawCms = Convert.FromHexString(hexSpan);
         var cmsDer = TrimTrailingPadding(rawCms);
 
@@ -402,6 +424,118 @@ public sealed partial class PdfSignatureService
         }
     }
 
+    public static PdfStructureValidationResult ValidateSignedPdfStructure(string pdfPath)
+    {
+        var extPath = WindowsPathHelper.ToExtendedPath(pdfPath);
+        if (!File.Exists(extPath))
+        {
+            return new PdfStructureValidationResult(false, false, false, 0, false, false, "Archivo no encontrado.");
+        }
+
+        var bytes = File.ReadAllBytes(extPath);
+        var ascii = Encoding.Latin1.GetString(bytes);
+
+        var hasHeader = ascii.StartsWith("%PDF-", StringComparison.Ordinal);
+        if (!hasHeader)
+        {
+            return new PdfStructureValidationResult(false, false, false, 0, false, false, "Cabecera %PDF- inválida.");
+        }
+
+        // 1. Validate XREF table: locate startxref and verify every in-use object offset points to "<obj> <gen> obj"
+        var startXrefMatches = StartXrefRegex().Matches(ascii);
+        if (startXrefMatches.Count == 0)
+        {
+            return new PdfStructureValidationResult(false, true, false, 0, false, false, "No se encontró startxref.");
+        }
+
+        var xrefOffset = int.Parse(startXrefMatches[^1].Groups[1].Value, CultureInfo.InvariantCulture);
+        if (xrefOffset <= 0 || xrefOffset >= bytes.Length)
+        {
+            return new PdfStructureValidationResult(false, true, false, 0, false, false, $"Offset startxref fuera de rango: {xrefOffset}.");
+        }
+
+        var xrefSlice = ascii[xrefOffset..];
+        var trailerIdx = xrefSlice.IndexOf("trailer", StringComparison.Ordinal);
+        if (!xrefSlice.StartsWith("xref", StringComparison.Ordinal) || trailerIdx < 0)
+        {
+            return new PdfStructureValidationResult(false, true, false, 0, false, false, "Tabla xref estándar no encontrada en startxref.");
+        }
+
+        var xrefLines = xrefSlice[..trailerIdx]
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        var verifiedObjects = 0;
+        var currentObjNum = 0;
+        for (var i = 1; i < xrefLines.Length; i++)
+        {
+            var line = xrefLines[i];
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 2 && int.TryParse(parts[0], out var startNum))
+            {
+                currentObjNum = startNum;
+                continue;
+            }
+
+            if (parts.Length == 3 && parts[2] == "n" &&
+                int.TryParse(parts[0], out var objOffset) &&
+                int.TryParse(parts[1], out var objGen))
+            {
+                var expectedHeader = $"{currentObjNum} {objGen} obj";
+                if (objOffset < 0 || objOffset + expectedHeader.Length > ascii.Length ||
+                    !ascii.AsSpan(objOffset, expectedHeader.Length).SequenceEqual(expectedHeader))
+                {
+                    return new PdfStructureValidationResult(
+                        false, true, false, verifiedObjects, false, false,
+                        $"Desplazamiento XREF corrupto para objeto {currentObjNum} {objGen} en offset {objOffset}.");
+                }
+
+                verifiedObjects++;
+                currentObjNum++;
+            }
+            else if (parts.Length == 3 && parts[2] == "f")
+            {
+                currentObjNum++;
+            }
+        }
+
+        var hasValidXref = verifiedObjects > 0;
+
+        // 2. Verify /ByteRange covers 100% of file except /Contents <...>
+        var brMatches = ByteRangeRegex().Matches(ascii);
+        if (brMatches.Count == 0)
+        {
+            return new PdfStructureValidationResult(false, true, hasValidXref, verifiedObjects, false, false, "No se encontró /ByteRange.");
+        }
+
+        var br = brMatches[^1];
+        var o1 = int.Parse(br.Groups[1].Value, CultureInfo.InvariantCulture);
+        var l1 = int.Parse(br.Groups[2].Value, CultureInfo.InvariantCulture);
+        var o2 = int.Parse(br.Groups[3].Value, CultureInfo.InvariantCulture);
+        var l2 = int.Parse(br.Groups[4].Value, CultureInfo.InvariantCulture);
+
+        var fullCoverage = o1 == 0
+                           && l1 > 0
+                           && o2 > l1 + 2
+                           && o2 + l2 == bytes.Length
+                           && bytes[l1] == (byte)'<'
+                           && bytes[o2 - 1] == (byte)'>';
+
+        // 3. Verify cryptographic PKCS#7 signature
+        var sigVerify = VerifyDigitalSignature(extPath);
+        var allOk = hasHeader && hasValidXref && fullCoverage && sigVerify.IsValid;
+
+        return new PdfStructureValidationResult(
+            allOk,
+            hasHeader,
+            hasValidXref,
+            verifiedObjects,
+            fullCoverage,
+            sigVerify.IsValid,
+            allOk
+                ? $"Estructura PDF íntegra ({verifiedObjects} objetos XREF verificados, ByteRange 100 % exacto y firma PKCS#7 válida)."
+                : $"Validación fallida: XREF={hasValidXref}, ByteRange={fullCoverage}, Firma={sigVerify.Message}");
+    }
+
     private static void StampVisualAppearance(PdfDocument doc, PdfVisualSignatureOptions options)
     {
         var pageIndex = Math.Clamp(options.PageNumber, 1, doc.PageCount) - 1;
@@ -415,7 +549,7 @@ public sealed partial class PdfSignatureService
         var h = Math.Clamp(options.HeightPercent, 3, 50) / 100.0 * ph;
 
         using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
-        using var xImg = XImage.FromFile(options.SignatureImagePngPath);
+        using var xImg = XImage.FromFile(WindowsPathHelper.ToExtendedPath(options.SignatureImagePngPath));
         gfx.DrawImage(xImg, x, y, w, h);
 
         if (!string.IsNullOrWhiteSpace(options.CaptionText))
@@ -427,7 +561,6 @@ public sealed partial class PdfSignatureService
 
     private static byte[] TrimTrailingPadding(byte[] derWithPadding)
     {
-        // DER SEQUENCE starts with 0x30 followed by length encoding
         if (derWithPadding.Length < 4 || derWithPadding[0] != 0x30)
         {
             return derWithPadding;
@@ -470,8 +603,8 @@ public sealed partial class PdfSignatureService
 
     private static string ExtractPdfStringValue(string ascii, string key)
     {
-        var idx = ascii.IndexOf(key + "(", StringComparison.Ordinal);
-        if (idx < 0) idx = ascii.IndexOf(key + " (", StringComparison.Ordinal);
+        var idx = ascii.LastIndexOf(key + "(", StringComparison.Ordinal);
+        if (idx < 0) idx = ascii.LastIndexOf(key + " (", StringComparison.Ordinal);
         if (idx < 0) return string.Empty;
 
         var start = ascii.IndexOf('(', idx);
@@ -480,10 +613,10 @@ public sealed partial class PdfSignatureService
         return end > start ? ascii[(start + 1)..end] : string.Empty;
     }
 
-    private static int IndexOfSequence(byte[] haystack, byte[] needle)
+    private static int IndexOfSequence(byte[] haystack, byte[] needle, int startIndex)
     {
-        if (needle.Length == 0 || haystack.Length < needle.Length) return -1;
-        for (var i = 0; i <= haystack.Length - needle.Length; i++)
+        if (needle.Length == 0 || startIndex < 0 || haystack.Length - startIndex < needle.Length) return -1;
+        for (var i = startIndex; i <= haystack.Length - needle.Length; i++)
         {
             var match = true;
             for (var j = 0; j < needle.Length; j++)
@@ -526,4 +659,7 @@ public sealed partial class PdfSignatureService
 
     [GeneratedRegex(@"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]")]
     private static partial Regex ByteRangeRegex();
+
+    [GeneratedRegex(@"startxref\s+(\d+)")]
+    private static partial Regex StartXrefRegex();
 }

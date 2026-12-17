@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** Fase 5 (`v0.6.0`) completada y publicada en GitHub — Lista para iniciar Fase 6 (`v1.0.0`)  
+**Fase actual:** Auditoría integral (`v0.6.1`) completada y publicada en GitHub — Detenida para revisión del usuario antes de Fase 6 (`v1.0.0`)  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 86/86 pruebas xUnit aprobadas, 0 advertencias/errores, `Recast.exe` v0.6.0 verificado con smoke test.
+**Estado:** 96/96 pruebas xUnit aprobadas, 0 advertencias/errores, `Recast.exe` v0.6.1 verificado con smoke test. Ver `AUDIT_REPORT.md`.
 
 ---
 
@@ -44,6 +44,11 @@
     - **Firma visual + criptográfica PKCS#7 / CMS (`PdfSignatureService`):** lienzo de dibujo a mano alzada en Avalonia o PNG transparente + firma real `/Sig` con `/ByteRange`, `X509CertificateLoader.LoadPkcs12FromFile` y `SignedCms` (`SHA-256`), más verificador integrado (`VerifyDigitalSignature`).
   - **Comparar 2 PDFs (`Core/Pdf/Compare/PdfCompareService.cs`):** diff textual LCS página por página 100 % nativo (`PdfPig`) con exportación `.md`/`.txt`, y vista visual lado a lado + overlay de diferencias de píxeles (`Poppler` + `SkiaSharp`).
   - **UI multi-tema (`PdfSuiteView`):** las 4 nuevas tarjetas activadas con 0 HEX hardcodeados (`DynamicResource`) y limpieza automática de bitmaps/cachés.
+- **Auditoría técnica, de seguridad y estabilidad (`v0.6.1` — ver `AUDIT_REPORT.md`):**
+  - **Seguridad PDF:** `PdfRedactionService` exige `Poppler` por defecto (sin degradación silenciosa) + sanea `/Info`, `/Metadata` (XMP), `/Outlines` y `/Annots` con verificación ampliada `PdfPig`; `PdfProtectionService` pasa contraseñas exclusivamente vía `@argsfile` / `--password-file` con ACL restringida al usuario actual y borrado seguro a ceros; `PdfSignatureService` corrige crash post-`Save` en firma visual, usa `ExcludeRoot` y añade validador independiente `ValidateSignedPdfStructure` (XREF objeto a objeto + `/ByteRange` 100 % + `SignedCms`).
+  - **Estabilidad, Unicode y rendimiento:** corrección de `PdfCheckBoxField` sin `/AP` y check vectorial (sin tofu `□`) en `PdfEditService`; LCS optimizado con recorte prefijo/sufijo $O(N)$ y tope 1 MB en `PdfCompareService` (120 páginas en <100 ms); cierre de fugas temporales en `ArchiveConverter` (`intermediateTar`) y firmas dibujadas en `PdfSuiteView`.
+  - **Procesos, Watch Folder y rutas hostiles:** `ProcessRunner.KillAllActiveProcesses()` en cierre de app; `WatchFolderService.WaitUntilFileStableAsync` con `FileShare.Read` + estabilidad de tamaño; `WindowsPathHelper.ToCliSafePath` probado con `[test] (copia) áñ.pdf`.
+  - **Mantenibilidad y UI:** versión centralizada en `Directory.Build.props` + `AppVersionInfo` (leída también por `build-portable.ps1` y `build-setup.ps1`); `ScrollViewer` en todos los paneles de `PdfSuiteView.axaml` para DPI 125 % / 150 %.
 
 ---
 
@@ -72,3 +77,4 @@
 | `v0.4.0` | `main` | **Fase 3 completa:** Documentos/Ebooks (`LibreOffice`/`Pandoc`/`Calibre`) + **Suite PDF Organizar y Optimizar** (Unir, Dividir, Extraer/Eliminar, Organizador visual drag & drop, Escaneo a PDF, Comprimir 3 niveles, Reparar XREF y OCR local multilingüe), 66/66 tests xUnit y `Recast.exe` v0.4.0 verificado. | `git checkout v0.4.0` / `git switch -c recuperacion-v0.4.0 v0.4.0` |
 | `v0.5.0` | `main` | **Fase 4 completa + blindaje Fase 3:** OCR portable `--tessdata-dir` + descarga idiomas, limpieza miniaturas, Imágenes/Office/Edge HTML a PDF, PDF a JPG/PNG (render + extraer incrustadas), PDF a DOCX/PPTX (`--infilter`), PDF a XLSX/Markdown nativo (`PdfPig` + `OpenXml`), PDF/A-2b (`Ghostscript`), 75/75 tests xUnit y `Recast.exe` v0.5.0 verificado. | `git checkout v0.5.0`<br>`git switch -c recuperacion-v0.5.0 v0.5.0`<br>`git checkout dev; git reset --hard v0.5.0` |
 | `v0.6.0` | `main` | **Fase 5 completa (Editar, Seguridad y Comparador):** enmascaramiento de secretos en `ProcessRunner`, Editar PDF nativo (Rotar, Numerar, Marca de agua texto/imagen, Recortar `/CropBox` con `/Rotate`, AcroForm + flatten, Editor básico), Seguridad (QPDF AES-256 + `--password-file`, censura permanente real verificada con `PdfPig`, firma visual + PKCS#7 `/ByteRange`), Comparador textual/visual, 86/86 tests xUnit (0 advertencias) y `Recast.exe` v0.6.0 verificado. | `git checkout v0.6.0`<br>`git switch -c recuperacion-v0.6.0 v0.6.0`<br>`git checkout dev; git reset --hard v0.6.0` |
+| `v0.6.1` | `main` | **Auditoría integral de seguridad y estabilidad (`AUDIT_REPORT.md`):** `@argsfile` con ACL + borrado seguro en QPDF, redacción sin degradación silenciosa + saneo de metadatos/XMP/marcadores/anotaciones, validador XREF+`/ByteRange`+PKCS#7, fix `ApplyVisualSignatureAsync` y `PdfCheckBoxField`, LCS 120 pág. (<100 ms), `WatchFolder` con bloqueo `FileShare.Read` + estabilidad de tamaño, `KillAllActiveProcesses`, `Directory.Build.props` SSOT, `ScrollViewer` DPI 125%/150%, 96/96 tests xUnit (0 advertencias) y `Recast.exe` v0.6.1 verificado. | `git checkout v0.6.1`<br>`git switch -c recuperacion-v0.6.1 v0.6.1`<br>`git checkout dev; git reset --hard v0.6.1` |

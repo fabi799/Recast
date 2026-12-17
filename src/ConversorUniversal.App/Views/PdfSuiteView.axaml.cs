@@ -346,6 +346,7 @@ public partial class PdfSuiteView : UserControl
             data.SaveTo(fs);
         }
 
+        Vm.RegisterTempSignatureFile(outPath);
         Vm.SignImagePath = outPath;
         Vm.StatusMessage = "Firma dibujada guardada y lista para estampar en el PDF.";
     }

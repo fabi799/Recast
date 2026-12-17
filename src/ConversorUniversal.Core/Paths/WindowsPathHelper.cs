@@ -66,6 +66,18 @@ public static class WindowsPathHelper
         return path;
     }
 
+    public static string ToCliSafePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return path;
+        }
+
+        var stripped = StripExtendedPrefix(path);
+        // Only keep \\?\ if the path truly exceeds Windows MAX_PATH; otherwise keep clean path for CLIs
+        return stripped.Length < 260 ? stripped : path;
+    }
+
     public static string SanitizeFileName(string fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName))

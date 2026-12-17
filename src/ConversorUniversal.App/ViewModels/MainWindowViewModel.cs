@@ -113,7 +113,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly ConversionQueueManager _queueManager;
     private readonly List<PdfToolItemViewModel> _allPdfTools = [];
 
-    public string AppVersion => "v0.6.0";
+    public string AppVersion => AppVersionInfo.CurrentTag;
     public string ExecutionModeBadge => _runtimeEnv.IsPortable ? "Portable" : "Instalado";
 
     [ObservableProperty]
@@ -894,5 +894,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _watchFolderService.Dispose();
         _queueManager.Dispose();
         PdfSuiteVm.Dispose();
+        ProcessRunner.KillAllActiveProcesses();
     }
 }

@@ -174,6 +174,8 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
     private readonly List<PdfToolItemViewModel> _allPdfTools = [];
     private string? _lastThumbCacheDir;
     private string? _compareTempDir;
+    private readonly List<string> _tempSignaturePaths = [];
+    private CancellationTokenSource _operationCts = new();
     private PdfCompareResult? _lastCompareResult;
 
     public ObservableCollection<PdfCategoryFilterViewModel> PdfCategories { get; } = [];
@@ -362,6 +364,7 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string _redactPdfPath = string.Empty;
     [ObservableProperty] private string _redactSearchTerms = string.Empty;
     [ObservableProperty] private bool _redactCaseSensitive = false;
+    [ObservableProperty] private bool _redactAllowTextOnlyFallback = false;
     [ObservableProperty] private bool _redactUseManualBox = false;
     [ObservableProperty] private int _redactManualPage = 1;
     [ObservableProperty] private double _redactManualX = 10;
@@ -546,10 +549,31 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void BackToCatalog()
     {
+        CancelRunningOperations();
         ReleaseThumbnailsAndCleanupCache();
         ActiveToolId = null;
         ActiveToolTitle = "Suite PDF";
         StatusMessage = string.Empty;
+    }
+
+    public void RegisterTempSignatureFile(string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            _tempSignaturePaths.Add(path);
+        }
+    }
+
+    private void CancelRunningOperations()
+    {
+        try
+        {
+            _operationCts.Cancel();
+            _operationCts.Dispose();
+        }
+        catch { }
+
+        _operationCts = new CancellationTokenSource();
     }
 
     [RelayCommand]
@@ -1104,7 +1128,8 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
             var report = await _redactionService.RedactAsync(
                 RedactPdfPath,
                 outPath,
-                new PdfRedactionOptions(terms, manualRects, RedactCaseSensitive));
+                new PdfRedactionOptions(terms, manualRects, RedactCaseSensitive, AllowTextOnlyFallback: RedactAllowTextOnlyFallback),
+                _operationCts.Token);
 
             ApplyResult(report.Operation);
         }
@@ -1243,10 +1268,19 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
             try { Directory.Delete(_compareTempDir, recursive: true); } catch { }
             _compareTempDir = null;
         }
+
+        foreach (var sigPath in _tempSignaturePaths)
+        {
+            try { if (File.Exists(sigPath)) File.Delete(sigPath); } catch { }
+        }
+
+        _tempSignaturePaths.Clear();
     }
 
     public void Dispose()
     {
+        try { _operationCts.Cancel(); } catch { }
+        try { _operationCts.Dispose(); } catch { }
         ReleaseThumbnailsAndCleanupCache();
     }
 }

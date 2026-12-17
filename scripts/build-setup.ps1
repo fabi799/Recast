@@ -6,7 +6,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$version = "0.6.0"
+[xml]$propsXml = Get-Content (Join-Path $root "Directory.Build.props")
+$version = $propsXml.Project.PropertyGroup.Version.Trim()
 $stagingDir = Join-Path $root "dist\setup-staging"
 $installerDir = Join-Path $root "dist\installer"
 

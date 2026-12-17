@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ConversorUniversal.Core.Settings;
 
 namespace ConversorUniversal.Core.Engines;
 
@@ -267,7 +268,7 @@ public sealed class PortableEngineDownloader
     private static HttpClient CreateHttpClient(TimeSpan timeout)
     {
         var http = new HttpClient { Timeout = timeout };
-        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.3.1"));
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", AppVersionInfo.Current));
         return http;
     }
 }
