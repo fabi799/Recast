@@ -45,7 +45,7 @@
                 <WrapPanel Grid.Column="1" Orientation="Horizontal">
                   <Button Margin="0,0,6,0" Padding="8,4" FontSize="12" Content="+ Añadir" Click="OnAddFilesClick" />
                   <Button Margin="0,0,6,0" Padding="8,4" FontSize="12" Content="Entrada" Command="{Binding LoadFromDefaultInputFolderCommand}" ToolTip.Tip="Cargar desde la carpeta de entrada configurada" />
-                  <Button Padding="8,4" FontSize="12" Content="Limpiar" IsEnabled="{Binding HasFiles}" Command="{Binding ClearFilesCommand}" />
+                  <Button Padding="8,4" FontSize="12" Content="Limpiar" IsEnabled="{Binding CanClear}" Command="{Binding ClearFilesCommand}" ToolTip.Tip="Limpiar lista de apuntes y vista previa" />
                 </WrapPanel>
               </Grid>
 

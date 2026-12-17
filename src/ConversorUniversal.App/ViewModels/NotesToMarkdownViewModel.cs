@@ -102,6 +102,7 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
     public bool HasFiles => Files.Count > 0;
     public bool CanRun => HasFiles && !IsBusy;
     public bool HasPreview => !string.IsNullOrWhiteSpace(PreviewMarkdown);
+    public bool CanClear => (HasFiles || HasPreview || HasLastOutput || HasWarnings) && !IsBusy;
     public bool HasMissingEngines => MissingEngines.Count > 0;
 
     public NotesToMarkdownViewModel(
@@ -130,6 +131,7 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
         {
             OnPropertyChanged(nameof(HasFiles));
             OnPropertyChanged(nameof(CanRun));
+            OnPropertyChanged(nameof(CanClear));
         };
         MissingEngines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMissingEngines));
 
@@ -137,8 +139,20 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
     }
 
     partial void OnSelectedOutputModeIndexChanged(int value) => OnPropertyChanged(nameof(IsCombinedOutputMode));
-    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanRun));
-    partial void OnPreviewMarkdownChanged(string value) => OnPropertyChanged(nameof(HasPreview));
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRun));
+        OnPropertyChanged(nameof(CanClear));
+    }
+
+    partial void OnPreviewMarkdownChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasPreview));
+        OnPropertyChanged(nameof(CanClear));
+    }
+
+    partial void OnHasLastOutputChanged(bool value) => OnPropertyChanged(nameof(CanClear));
+    partial void OnHasWarningsChanged(bool value) => OnPropertyChanged(nameof(CanClear));
     partial void OnSelectedOcrLanguageChanged(string value) => RefreshOcrLanguageStatus();
     partial void OnCustomOcrLanguageChanged(string value) => RefreshOcrLanguageStatus();
 
@@ -254,7 +268,17 @@ public sealed partial class NotesToMarkdownViewModel : ViewModelBase, IDisposabl
     private void ClearFiles()
     {
         Files.Clear();
-        StatusMessage = "Lista de apuntes vacía.";
+        PreviewMarkdown = string.Empty;
+        MetricsSummary = "~0 palabras · ~0 tokens";
+        _lastOutputPath = null;
+        HasLastOutput = false;
+        Warnings.Clear();
+        MissingEngines.Clear();
+        HasWarnings = false;
+        ProgressPercent = 0;
+        CopyButtonLabel = "Copiar Markdown";
+        StatusMessage = "Añade apuntes (PDF, fotos o DOCX/PPTX) y pulsa «Convertir a Markdown».";
+        RefreshOcrLanguageStatus();
     }
 
     [RelayCommand]
