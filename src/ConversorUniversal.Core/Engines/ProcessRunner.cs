@@ -6,7 +6,9 @@ namespace ConversorUniversal.Core.Engines;
 public sealed record ProcessRunRequest(
     string ExecutablePath,
     IReadOnlyList<string> Arguments,
-    string? WorkingDirectory = null);
+    string? WorkingDirectory = null,
+    IReadOnlySet<int>? SensitiveArgumentIndices = null,
+    IReadOnlyList<string>? SecretsToMask = null);
 
 public sealed record ProcessRunResult(
     int ExitCode,
@@ -21,17 +23,49 @@ public sealed record ProcessRunResult(
 
 public sealed class ProcessRunner
 {
-    public static string FormatCommandLine(string executable, IReadOnlyList<string> arguments)
+    public const string SecretPlaceholder = "******";
+
+    public static string FormatCommandLine(
+        string executable,
+        IReadOnlyList<string> arguments,
+        IReadOnlySet<int>? sensitiveArgumentIndices = null,
+        IReadOnlyList<string>? secretsToMask = null)
     {
         var sb = new StringBuilder();
         sb.Append(QuoteIfNeeded(executable));
-        foreach (var arg in arguments)
+        for (var i = 0; i < arguments.Count; i++)
         {
             sb.Append(' ');
-            sb.Append(QuoteIfNeeded(arg));
+            if (sensitiveArgumentIndices is not null && sensitiveArgumentIndices.Contains(i))
+            {
+                sb.Append(SecretPlaceholder);
+            }
+            else
+            {
+                sb.Append(QuoteIfNeeded(MaskSecrets(arguments[i], secretsToMask)));
+            }
         }
 
         return sb.ToString();
+    }
+
+    public static string MaskSecrets(string text, IReadOnlyList<string>? secrets)
+    {
+        if (string.IsNullOrEmpty(text) || secrets is null || secrets.Count == 0)
+        {
+            return text;
+        }
+
+        var result = text;
+        foreach (var secret in secrets)
+        {
+            if (!string.IsNullOrEmpty(secret))
+            {
+                result = result.Replace(secret, SecretPlaceholder, StringComparison.Ordinal);
+            }
+        }
+
+        return result;
     }
 
     public async Task<ProcessRunResult> RunAsync(
@@ -41,7 +75,12 @@ public sealed class ProcessRunner
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var commandDisplay = FormatCommandLine(request.ExecutablePath, request.Arguments);
+        var secrets = BuildEffectiveSecrets(request);
+        var commandDisplay = FormatCommandLine(
+            request.ExecutablePath,
+            request.Arguments,
+            request.SensitiveArgumentIndices,
+            secrets);
         var sw = Stopwatch.StartNew();
 
         var startInfo = new ProcessStartInfo
@@ -71,15 +110,17 @@ public sealed class ProcessRunner
         process.OutputDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
-            lock (sync) { stdOut.AppendLine(e.Data); }
-            onOutputLine?.Invoke(e.Data);
+            var safeLine = MaskSecrets(e.Data, secrets);
+            lock (sync) { stdOut.AppendLine(safeLine); }
+            onOutputLine?.Invoke(safeLine);
         };
 
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
-            lock (sync) { stdErr.AppendLine(e.Data); }
-            onOutputLine?.Invoke(e.Data);
+            var safeLine = MaskSecrets(e.Data, secrets);
+            lock (sync) { stdErr.AppendLine(safeLine); }
+            onOutputLine?.Invoke(safeLine);
         };
 
         try
@@ -93,7 +134,7 @@ public sealed class ProcessRunner
         catch (Exception ex)
         {
             sw.Stop();
-            return new ProcessRunResult(-1, string.Empty, ex.Message, commandDisplay, sw.Elapsed, false);
+            return new ProcessRunResult(-1, string.Empty, MaskSecrets(ex.Message, secrets), commandDisplay, sw.Elapsed, false);
         }
 
         process.BeginOutputReadLine();
@@ -105,8 +146,8 @@ public sealed class ProcessRunner
             sw.Stop();
             return new ProcessRunResult(
                 process.ExitCode,
-                stdOut.ToString().TrimEnd(),
-                stdErr.ToString().TrimEnd(),
+                MaskSecrets(stdOut.ToString().TrimEnd(), secrets),
+                MaskSecrets(stdErr.ToString().TrimEnd(), secrets),
                 commandDisplay,
                 sw.Elapsed,
                 false);
@@ -126,8 +167,47 @@ public sealed class ProcessRunner
             }
 
             sw.Stop();
-            return new ProcessRunResult(-1, stdOut.ToString().TrimEnd(), stdErr.ToString().TrimEnd(), commandDisplay, sw.Elapsed, true);
+            return new ProcessRunResult(
+                -1,
+                MaskSecrets(stdOut.ToString().TrimEnd(), secrets),
+                MaskSecrets(stdErr.ToString().TrimEnd(), secrets),
+                commandDisplay,
+                sw.Elapsed,
+                true);
         }
+    }
+
+    private static IReadOnlyList<string>? BuildEffectiveSecrets(ProcessRunRequest request)
+    {
+        List<string>? list = null;
+        if (request.SecretsToMask is not null)
+        {
+            foreach (var s in request.SecretsToMask)
+            {
+                if (!string.IsNullOrEmpty(s))
+                {
+                    list ??= [];
+                    list.Add(s);
+                }
+            }
+        }
+
+        if (request.SensitiveArgumentIndices is not null)
+        {
+            foreach (var idx in request.SensitiveArgumentIndices)
+            {
+                if (idx >= 0 && idx < request.Arguments.Count && !string.IsNullOrEmpty(request.Arguments[idx]))
+                {
+                    list ??= [];
+                    if (!list.Contains(request.Arguments[idx]))
+                    {
+                        list.Add(request.Arguments[idx]);
+                    }
+                }
+            }
+        }
+
+        return list;
     }
 
     private static string QuoteIfNeeded(string value)

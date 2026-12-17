@@ -479,6 +479,498 @@
         </StackPanel>
       </Border>
 
+      <!-- 13. FASE 5: ROTAR, NUMERAR, MARCA DE AGUA Y RECORTAR -->
+      <ScrollViewer IsVisible="{Binding IsEditPdfToolsVisible}">
+        <Border Classes="panel" Padding="20" VerticalAlignment="Top" MaxWidth="760" HorizontalAlignment="Left">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding EditToolsPdfPath, Mode=TwoWay}" Watermark="Selecciona un archivo PDF..." />
+              <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickEditToolsPdfClick" />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Herramienta de edición" />
+                <ComboBox SelectedIndex="{Binding EditToolsSubTabIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="Rotar páginas (90° / 180° / 270°)" />
+                  <ComboBoxItem Content="Insertar números de página" />
+                  <ComboBoxItem Content="Insertar marca de agua (texto o imagen)" />
+                  <ComboBoxItem Content="Recortar márgenes (/CropBox)" />
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Rango de páginas (vacío = todas)" />
+                <TextBox FontFamily="{StaticResource FontMono}" Text="{Binding EditPageRangeSpec, Mode=TwoWay}" Watermark="Ej: 1-3, 5" />
+              </StackPanel>
+            </Grid>
+
+            <!-- Sub-panel Rotar -->
+            <StackPanel IsVisible="{Binding IsEditRotateTab}" Spacing="8">
+              <TextBlock Classes="muted" FontSize="12" Text="Ángulo de rotación horaria:" />
+              <ComboBox SelectedIndex="{Binding EditRotateAngleIndex, Mode=TwoWay}" Width="220">
+                <ComboBoxItem Content="90° (derecha)" />
+                <ComboBoxItem Content="180° (invertir)" />
+                <ComboBoxItem Content="270° (izquierda)" />
+              </ComboBox>
+            </StackPanel>
+
+            <!-- Sub-panel Numerar -->
+            <Grid IsVisible="{Binding IsEditPageNumTab}" ColumnDefinitions="*,*,*" ColumnSpacing="10" RowDefinitions="Auto,Auto" RowSpacing="10">
+              <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Posición" />
+                <ComboBox SelectedIndex="{Binding PageNumPositionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="Superior izquierda" />
+                  <ComboBoxItem Content="Superior centro" />
+                  <ComboBoxItem Content="Superior derecha" />
+                  <ComboBoxItem Content="Inferior izquierda" />
+                  <ComboBoxItem Content="Inferior centro" />
+                  <ComboBoxItem Content="Inferior derecha" />
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Formato" />
+                <ComboBox SelectedIndex="{Binding PageNumFormatIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="1" />
+                  <ComboBoxItem Content="1 / N" />
+                  <ComboBoxItem Content="Página 1 de N" />
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Número inicial" />
+                <NumericUpDown Value="{Binding PageNumStartNumber, Mode=TwoWay}" Minimum="1" Maximum="9999" FormatString="0" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Tamaño de fuente (pt)" />
+                <NumericUpDown Value="{Binding PageNumFontSize, Mode=TwoWay}" Minimum="6" Maximum="48" FormatString="0" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Opacidad" />
+                <Slider Minimum="0.1" Maximum="1.0" Value="{Binding PageNumOpacity, Mode=TwoWay}" />
+              </StackPanel>
+            </Grid>
+
+            <!-- Sub-panel Marca de agua -->
+            <StackPanel IsVisible="{Binding IsEditWatermarkTab}" Spacing="10">
+              <ComboBox SelectedIndex="{Binding WmModeIndex, Mode=TwoWay}" Width="240">
+                <ComboBoxItem Content="Marca de agua de texto" />
+                <ComboBoxItem Content="Marca de agua de imagen (PNG/JPG)" />
+              </ComboBox>
+
+              <TextBox IsVisible="{Binding IsWmTextMode}" Text="{Binding WmText, Mode=TwoWay}" Watermark="Texto de la marca de agua..." />
+
+              <Grid IsVisible="{Binding IsWmImageMode}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding WmImagePath, Mode=TwoWay}" Watermark="Selecciona una imagen PNG o JPG..." />
+                <Button Grid.Column="1" Content="Elegir imagen" Click="OnPickWatermarkImageClick" />
+              </Grid>
+
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Posición" />
+                  <ComboBox SelectedIndex="{Binding WmPositionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="Centro" />
+                    <ComboBoxItem Content="Mosaico (3×3)" />
+                    <ComboBoxItem Content="Esquina sup. izq." />
+                    <ComboBoxItem Content="Esquina sup. der." />
+                    <ComboBoxItem Content="Esquina inf. izq." />
+                    <ComboBoxItem Content="Esquina inf. der." />
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Capa" />
+                  <ComboBox SelectedIndex="{Binding WmLayerIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="Encima del contenido" />
+                    <ComboBoxItem Content="Detrás del contenido" />
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Ángulo (°)" />
+                  <NumericUpDown Value="{Binding WmAngle, Mode=TwoWay}" Minimum="-180" Maximum="180" FormatString="0" />
+                </StackPanel>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Tamaño fuente (pt) / Escala imagen (%)" />
+                  <NumericUpDown Value="{Binding WmSize, Mode=TwoWay}" Minimum="8" Maximum="180" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Opacidad" />
+                  <Slider Minimum="0.05" Maximum="1.0" Value="{Binding WmOpacity, Mode=TwoWay}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+
+            <!-- Sub-panel Recortar -->
+            <StackPanel IsVisible="{Binding IsEditCropTab}" Spacing="10">
+              <ComboBox SelectedIndex="{Binding CropUnitIndex, Mode=TwoWay}" Width="200">
+                <ComboBoxItem Content="Milímetros (mm)" />
+                <ComboBoxItem Content="Puntos PDF (pt)" />
+              </ComboBox>
+              <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Superior" />
+                  <NumericUpDown Value="{Binding CropTop, Mode=TwoWay}" Minimum="0" Maximum="300" FormatString="0.#" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Inferior" />
+                  <NumericUpDown Value="{Binding CropBottom, Mode=TwoWay}" Minimum="0" Maximum="300" FormatString="0.#" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Izquierdo" />
+                  <NumericUpDown Value="{Binding CropLeft, Mode=TwoWay}" Minimum="0" Maximum="300" FormatString="0.#" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Derecho" />
+                  <NumericUpDown Value="{Binding CropRight, Mode=TwoWay}" Minimum="0" Maximum="300" FormatString="0.#" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+
+            <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteEditToolsCommand}" Content="Aplicar cambios al PDF" />
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+
+      <!-- 14. FASE 5: EDITOR BÁSICO Y FORMULARIOS ACROFORM -->
+      <ScrollViewer IsVisible="{Binding IsEditPdfFormsVisible}">
+        <Border Classes="panel" Padding="20" VerticalAlignment="Top" MaxWidth="780" HorizontalAlignment="Left">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding FormsEditorPdfPath, Mode=TwoWay}" Watermark="Selecciona un archivo PDF..." />
+              <Button Grid.Column="1" Content="Cargar PDF" Click="OnPickFormsEditorPdfClick" />
+            </Grid>
+
+            <ComboBox SelectedIndex="{Binding EditFormsSubTabIndex, Mode=TwoWay}" Width="320">
+              <ComboBoxItem Content="Rellenar formularios PDF (AcroForm)" />
+              <ComboBoxItem Content="Editor básico (Texto, Imagen, Formas)" />
+            </ComboBox>
+
+            <!-- Formularios AcroForm -->
+            <StackPanel IsVisible="{Binding IsFormsSubTab}" Spacing="10">
+              <Border Classes="panel" Padding="8" MaxHeight="260">
+                <ScrollViewer>
+                  <ItemsControl ItemsSource="{Binding FormFields}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PdfFormFieldEntryViewModel">
+                        <Grid ColumnDefinitions="180,80,*" ColumnSpacing="8" Margin="0,4">
+                          <TextBlock Grid.Column="0" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center">
+                            <TextBlock Classes="mono" FontSize="11" Text="{Binding FieldType}" />
+                          </Border>
+                          <TextBox Grid.Column="2" IsVisible="{Binding IsTextLike}" IsReadOnly="{Binding IsReadOnly}" Text="{Binding Value, Mode=TwoWay}" />
+                          <CheckBox Grid.Column="2" IsVisible="{Binding IsCheckBox}" IsEnabled="{Binding !IsReadOnly}" IsChecked="{Binding IsChecked, Mode=TwoWay}" Content="Marcada" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Border>
+
+              <CheckBox Content="Aplanar formulario al guardar (convertir campos en texto fijo no editable)" IsChecked="{Binding FlattenFormOnSave, Mode=TwoWay}" />
+              <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteFillFormsCommand}" Content="Guardar formulario PDF" />
+            </StackPanel>
+
+            <!-- Editor básico -->
+            <StackPanel IsVisible="{Binding IsEditorSubTab}" Spacing="10">
+              <Grid ColumnDefinitions="*,100,100" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Tipo de elemento" />
+                  <ComboBox SelectedIndex="{Binding EditorKindIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="Texto" />
+                    <ComboBoxItem Content="Imagen / Sello (PNG/JPG)" />
+                    <ComboBoxItem Content="Rectángulo" />
+                    <ComboBoxItem Content="Resaltado semitransparente" />
+                    <ComboBoxItem Content="Línea" />
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Página" />
+                  <NumericUpDown Value="{Binding EditorPageNumber, Mode=TwoWay}" Minimum="1" Maximum="9999" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Fuente (pt)" />
+                  <NumericUpDown Value="{Binding EditorFontSize, Mode=TwoWay}" Minimum="6" Maximum="72" FormatString="0" />
+                </StackPanel>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="X (%)" />
+                  <NumericUpDown Value="{Binding EditorXPercent, Mode=TwoWay}" Minimum="0" Maximum="99" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Y (%)" />
+                  <NumericUpDown Value="{Binding EditorYPercent, Mode=TwoWay}" Minimum="0" Maximum="99" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Ancho (%)" />
+                  <NumericUpDown Value="{Binding EditorWPercent, Mode=TwoWay}" Minimum="1" Maximum="100" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Alto (%)" />
+                  <NumericUpDown Value="{Binding EditorHPercent, Mode=TwoWay}" Minimum="1" Maximum="100" FormatString="0" />
+                </StackPanel>
+              </Grid>
+
+              <TextBox Text="{Binding EditorText, Mode=TwoWay}" Watermark="Texto de la anotación (si aplica)..." />
+
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding EditorImagePath, Mode=TwoWay}" Watermark="Imagen opcional para tipo Imagen/Sello..." />
+                <Button Grid.Column="1" Content="Elegir imagen" Click="OnPickEditorImageClick" />
+              </Grid>
+
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="+ Añadir a la lista" Command="{Binding AddEditorAnnotationCommand}" />
+                <Button Content="Limpiar lista" Command="{Binding ClearEditorAnnotationsCommand}" />
+              </StackPanel>
+
+              <ItemsControl ItemsSource="{Binding PendingAnnotations}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PdfEditorAnnotationEntryViewModel">
+                    <Border Classes="panel" Padding="8,5" Margin="0,2">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="12" Text="{Binding Summary}" />
+                        <Button Grid.Column="1" Classes="icon-btn" Command="{Binding $parent[UserControl].((vm:PdfSuiteViewModel)DataContext).RemoveEditorAnnotationCommand}" CommandParameter="{Binding}">
+                          <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteApplyEditorAnnotationsCommand}" Content="Guardar anotaciones en PDF" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+
+      <!-- 15. FASE 5: PROTEGER (AES-256) Y DESBLOQUEAR PDF -->
+      <ScrollViewer IsVisible="{Binding IsSecProtectUnlockVisible}">
+        <Border Classes="panel" Padding="20" VerticalAlignment="Top" MaxWidth="700" HorizontalAlignment="Left">
+          <StackPanel Spacing="14">
+            <ComboBox SelectedIndex="{Binding SecProtectSubTabIndex, Mode=TwoWay}" Width="320">
+              <ComboBoxItem Content="Proteger PDF (Cifrado AES-256 real — QPDF)" />
+              <ComboBoxItem Content="Desbloquear PDF (quitar contraseña / restricciones)" />
+            </ComboBox>
+
+            <!-- Proteger -->
+            <StackPanel IsVisible="{Binding IsProtectSubTab}" Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding ProtectPdfPath, Mode=TwoWay}" Watermark="Selecciona el PDF a cifrar..." />
+                <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickProtectPdfClick" />
+              </Grid>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Contraseña de apertura (usuario)" />
+                  <TextBox PasswordChar="•" Text="{Binding ProtectUserPassword, Mode=TwoWay}" Watermark="Opcional si solo restringes permisos" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Contraseña de propietario (permisos)" />
+                  <TextBox PasswordChar="•" Text="{Binding ProtectOwnerPassword, Mode=TwoWay}" Watermark="Por defecto igual a apertura" />
+                </StackPanel>
+              </Grid>
+
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <CheckBox Content="Permitir imprimir" IsChecked="{Binding ProtectAllowPrint, Mode=TwoWay}" />
+                <CheckBox Content="Permitir copiar texto" IsChecked="{Binding ProtectAllowCopy, Mode=TwoWay}" />
+                <CheckBox Content="Permitir modificar" IsChecked="{Binding ProtectAllowModify, Mode=TwoWay}" />
+              </StackPanel>
+
+              <TextBlock Classes="muted" FontSize="11" Text="Las contraseñas nunca se registran en el historial ni en los logs técnicos (siempre enmascaradas)." TextWrapping="Wrap" />
+
+              <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteProtectPdfCommand}" Content="Proteger con AES-256" />
+            </StackPanel>
+
+            <!-- Desbloquear -->
+            <StackPanel IsVisible="{Binding IsUnlockSubTab}" Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding UnlockPdfPath, Mode=TwoWay}" Watermark="Selecciona el PDF protegido..." />
+                <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickUnlockPdfClick" />
+              </Grid>
+
+              <StackPanel Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Contraseña conocida (dejar vacío si solo tiene restricciones de copia/impresión)" />
+                <TextBox PasswordChar="•" Text="{Binding UnlockPassword, Mode=TwoWay}" Watermark="Contraseña del documento..." />
+              </StackPanel>
+
+              <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteUnlockPdfCommand}" Content="Desbloquear PDF" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+
+      <!-- 16. FASE 5: FIRMAR, CENSURAR PERMANENTEMENTE Y COMPARAR 2 PDFs -->
+      <ScrollViewer IsVisible="{Binding IsSecSignRedactCompareVisible}">
+        <Border Classes="panel" Padding="20" VerticalAlignment="Top" MaxWidth="860" HorizontalAlignment="Left">
+          <StackPanel Spacing="14">
+            <ComboBox SelectedIndex="{Binding SecToolsSubTabIndex, Mode=TwoWay}" Width="380">
+              <ComboBoxItem Content="Firmar PDF (Firma visual + Certificado .p12/.pfx)" />
+              <ComboBoxItem Content="Censurar / Redactar PDF (Eliminación permanente real)" />
+              <ComboBoxItem Content="Comparar 2 PDFs (Diff textual y vista visual)" />
+            </ComboBox>
+
+            <!-- SUB-PANEL A: FIRMAR -->
+            <StackPanel IsVisible="{Binding IsSignSubTab}" Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding SignPdfPath, Mode=TwoWay}" Watermark="Selecciona el PDF a firmar..." />
+                <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickSignPdfClick" />
+              </Grid>
+
+              <TextBlock Classes="muted" FontSize="12" Text="Dibuja tu firma a mano alzada o importa un PNG con transparencia:" />
+              <Border BorderBrush="{DynamicResource BrushBorderStrong}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource BrushBgElevated}" Height="120">
+                <Canvas x:Name="SignatureDrawCanvas"
+                        Background="Transparent"
+                        PointerPressed="OnSignatureCanvasPointerPressed"
+                        PointerMoved="OnSignatureCanvasPointerMoved"
+                        PointerReleased="OnSignatureCanvasPointerReleased" />
+              </Border>
+
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Usar dibujo como firma" Click="OnSaveDrawnSignatureClick" />
+                <Button Content="Borrar dibujo" Click="OnClearDrawnSignatureClick" />
+                <Button Content="Importar PNG..." Click="OnPickSignatureImageClick" />
+              </StackPanel>
+
+              <TextBox FontFamily="{StaticResource FontMono}" IsReadOnly="True" Text="{Binding SignImagePath}" Watermark="Imagen de firma activa..." />
+
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Página" />
+                  <NumericUpDown Value="{Binding SignPageNumber, Mode=TwoWay}" Minimum="1" Maximum="9999" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Posición X (%)" />
+                  <NumericUpDown Value="{Binding SignXPercent, Mode=TwoWay}" Minimum="0" Maximum="95" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="12" Text="Posición Y (%)" />
+                  <NumericUpDown Value="{Binding SignYPercent, Mode=TwoWay}" Minimum="0" Maximum="95" FormatString="0" />
+                </StackPanel>
+              </Grid>
+
+              <CheckBox Content="Añadir firma digital criptográfica PKCS#7 (.p12 / .pfx)" IsChecked="{Binding SignUseDigitalCert, Mode=TwoWay}" />
+
+              <StackPanel IsVisible="{Binding SignUseDigitalCert}" Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding SignCertPfxPath, Mode=TwoWay}" Watermark="Certificado local .p12 o .pfx..." />
+                  <Button Grid.Column="1" Content="Elegir certificado" Click="OnPickSignCertClick" />
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                  <TextBox Grid.Column="0" PasswordChar="•" Text="{Binding SignCertPassword, Mode=TwoWay}" Watermark="Contraseña del certificado" />
+                  <TextBox Grid.Column="1" Text="{Binding SignReason, Mode=TwoWay}" Watermark="Motivo" />
+                  <TextBox Grid.Column="2" Text="{Binding SignLocation, Mode=TwoWay}" Watermark="Ubicación" />
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                <Button Content="Verificar firma PKCS#7" Command="{Binding VerifySelectedPdfSignatureCommand}" />
+                <Button Classes="primary" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteSignPdfCommand}" Content="Firmar PDF" />
+              </StackPanel>
+              <TextBlock Classes="muted" FontSize="12" Text="{Binding SignVerifySummary}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!-- SUB-PANEL B: CENSURAR PERMANENTEMENTE -->
+            <StackPanel IsVisible="{Binding IsRedactSubTab}" Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding RedactPdfPath, Mode=TwoWay}" Watermark="Selecciona el PDF a censurar..." />
+                <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickRedactPdfClick" />
+              </Grid>
+
+              <StackPanel Spacing="4">
+                <TextBlock Classes="muted" FontSize="12" Text="Palabras o frases a destruir permanentemente (separadas por comas o saltos de línea):" />
+                <TextBox AcceptsReturn="True" Height="70" Text="{Binding RedactSearchTerms, Mode=TwoWay}" Watermark="Ej: DNI 12345678A, CONFIDENCIAL, Cuenta Bancaria" />
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <CheckBox Content="Distinguir mayúsculas/minúsculas" IsChecked="{Binding RedactCaseSensitive, Mode=TwoWay}" />
+                <CheckBox Content="Añadir también caja manual (%)" IsChecked="{Binding RedactUseManualBox, Mode=TwoWay}" />
+              </StackPanel>
+
+              <Grid IsVisible="{Binding RedactUseManualBox}" ColumnDefinitions="*,*,*,*,*" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Classes="muted" FontSize="11" Text="Pág." />
+                  <NumericUpDown Value="{Binding RedactManualPage, Mode=TwoWay}" Minimum="1" Maximum="9999" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Classes="muted" FontSize="11" Text="X %" />
+                  <NumericUpDown Value="{Binding RedactManualX, Mode=TwoWay}" Minimum="0" Maximum="99" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="2">
+                  <TextBlock Classes="muted" FontSize="11" Text="Y %" />
+                  <NumericUpDown Value="{Binding RedactManualY, Mode=TwoWay}" Minimum="0" Maximum="99" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" Spacing="2">
+                  <TextBlock Classes="muted" FontSize="11" Text="Ancho %" />
+                  <NumericUpDown Value="{Binding RedactManualW, Mode=TwoWay}" Minimum="1" Maximum="100" FormatString="0" />
+                </StackPanel>
+                <StackPanel Grid.Column="4" Spacing="2">
+                  <TextBlock Classes="muted" FontSize="11" Text="Alto %" />
+                  <NumericUpDown Value="{Binding RedactManualH, Mode=TwoWay}" Minimum="1" Maximum="100" FormatString="0" />
+                </StackPanel>
+              </Grid>
+
+              <TextBlock Classes="muted" FontSize="11" Text="Las páginas censuradas se rasterizan destruyendo el flujo de texto subyacente y se verifican automáticamente con PdfPig (0 fugas)." TextWrapping="Wrap" />
+
+              <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteRedactPdfCommand}" Content="Censurar permanentemente" />
+            </StackPanel>
+
+            <!-- SUB-PANEL C: COMPARAR 2 PDFs -->
+            <StackPanel IsVisible="{Binding IsCompareSubTab}" Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding ComparePdfAPath, Mode=TwoWay}" Watermark="PDF A (original / base)..." />
+                <Button Grid.Column="1" Content="Elegir PDF A" Click="OnPickComparePdfAClick" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding ComparePdfBPath, Mode=TwoWay}" Watermark="PDF B (revisado / nuevo)..." />
+                <Button Grid.Column="1" Content="Elegir PDF B" Click="OnPickComparePdfBClick" />
+              </Grid>
+
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="primary" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteCompareTextCommand}" Content="Comparar texto (nativo)" />
+                <Button IsVisible="{Binding HasCompareResult}" Command="{Binding ExportCompareReportCommand}" CommandParameter="md" Content="Exportar .md" />
+                <Button IsVisible="{Binding HasCompareResult}" Command="{Binding ExportCompareReportCommand}" CommandParameter="txt" Content="Exportar .txt" />
+                <NumericUpDown Value="{Binding CompareVisualPage, Mode=TwoWay}" Minimum="1" Maximum="9999" FormatString="0" Width="90" />
+                <Button IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteVisualComparePageCommand}" Content="Vista visual pág." />
+              </StackPanel>
+
+              <TextBlock FontWeight="SemiBold" Text="{Binding CompareSummary}" TextWrapping="Wrap" />
+
+              <Border Classes="panel" Padding="10" MaxHeight="200" IsVisible="{Binding HasCompareResult}">
+                <ScrollViewer>
+                  <ItemsControl ItemsSource="{Binding CompareDiffLines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PdfDiffLineViewModel">
+                        <Panel>
+                          <TextBlock IsVisible="{Binding IsAdded}" Classes="mono" FontSize="12" Foreground="{DynamicResource BrushStatusOk}" Text="{Binding DisplayLine}" TextWrapping="Wrap" />
+                          <TextBlock IsVisible="{Binding IsRemoved}" Classes="mono" FontSize="12" Foreground="{DynamicResource BrushStatusError}" Text="{Binding DisplayLine}" TextWrapping="Wrap" />
+                        </Panel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Border>
+
+              <Grid IsVisible="{Binding HasVisualCompareImages}" ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="11" Text="PDF A" />
+                  <Image Source="{Binding CompareImageA}" MaxHeight="240" Stretch="Uniform" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="11" Text="PDF B" />
+                  <Image Source="{Binding CompareImageB}" MaxHeight="240" Stretch="Uniform" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Classes="muted" FontSize="11" Text="Diferencias resaltadas" />
+                  <Image Source="{Binding CompareImageDiff}" MaxHeight="240" Stretch="Uniform" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+
     </Grid>
 
     <!-- ==================== MENSAJE DE ESTADO ==================== -->

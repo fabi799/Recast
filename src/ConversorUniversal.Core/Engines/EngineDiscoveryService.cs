@@ -35,6 +35,17 @@ public sealed class EngineDiscoveryService
         return await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
+    public async Task<EngineStatus?> ProbeByIdAsync(string engineId, CancellationToken cancellationToken = default)
+    {
+        var def = EngineCatalog.All.FirstOrDefault(e => e.Id.Equals(engineId, StringComparison.OrdinalIgnoreCase));
+        if (def is null)
+        {
+            return null;
+        }
+
+        return await ProbeEngineAsync(def, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<EngineStatus> ProbeEngineAsync(EngineDefinition engine, CancellationToken cancellationToken = default)
     {
         // 1. Prioridad máxima: carpeta bin/ de usuario o portable
