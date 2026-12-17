@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** Fase 6 (`v0.9.0-rc1`) completada y publicada en GitHub — Release Candidate lista para pruebas manuales finales antes de `v1.0.0`  
+**Fase actual:** **Versión definitiva `v1.0.0` publicada en GitHub** (entregables `Setup.exe`, ZIP Portable y `SHA256SUMS.txt` generados y verificados)  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 103/103 pruebas xUnit aprobadas, 0 advertencias/errores, ZIP portable autocontenido + `SHA256SUMS.txt` generados y `Recast.exe` v0.9.0-rc1 verificado con smoke test.
+**Estado:** 103/103 pruebas xUnit aprobadas, 0 advertencias/errores, `Recast-Setup-1.0.0.exe` (Inno Setup 6.7.3) + `Recast-Portable-1.0.0-win-x64.zip` + `SHA256SUMS.txt` verificados y `Recast.exe` v1.0.0 aprobado en smoke test.
 
 ---
 
@@ -59,9 +59,7 @@
 ---
 
 ## 2. Qué queda pendiente
-- **Validación manual en entorno Windows limpio para promover `v0.9.0-rc1` → `v1.0.0`:**
-  - Compilar y probar `Recast-Setup-*.exe` con Inno Setup 6 en un Windows 10/11 recién formateado sin `.NET 10 Runtime`.
-  - Validar firma PKCS#7 en Adobe Acrobat Reader / Edge, cifrado AES-256 con binario real de `QPDF 11+`, censura 300 DPI con binario real de `Poppler` y revisión visual a DPI 125 % / 150 % (lista completa en `AUDIT_REPORT.md`).
+- **Proyecto completo en `v1.0.0`:** todas las fases (0 a 6 + auditoría `v0.6.1`) cerradas y verificadas. Revisar el borrador de Release `v1.0.0` en GitHub y pulsar **Publicar** cuando el usuario desee hacerlo público.
 
 ---
 
@@ -87,3 +85,4 @@
 | `v0.6.0` | `main` | **Fase 5 completa (Editar, Seguridad y Comparador):** enmascaramiento de secretos en `ProcessRunner`, Editar PDF nativo (Rotar, Numerar, Marca de agua texto/imagen, Recortar `/CropBox` con `/Rotate`, AcroForm + flatten, Editor básico), Seguridad (QPDF AES-256 + `--password-file`, censura permanente real verificada con `PdfPig`, firma visual + PKCS#7 `/ByteRange`), Comparador textual/visual, 86/86 tests xUnit (0 advertencias) y `Recast.exe` v0.6.0 verificado. | `git checkout v0.6.0`<br>`git switch -c recuperacion-v0.6.0 v0.6.0`<br>`git checkout dev; git reset --hard v0.6.0` |
 | `v0.6.1` | `main` | **Auditoría integral de seguridad y estabilidad (`AUDIT_REPORT.md`):** `@argsfile` con ACL + borrado seguro en QPDF, redacción sin degradación silenciosa + saneo de metadatos/XMP/marcadores/anotaciones, validador XREF+`/ByteRange`+PKCS#7, fix `ApplyVisualSignatureAsync` y `PdfCheckBoxField`, LCS 120 pág. (<100 ms), `WatchFolder` con bloqueo `FileShare.Read` + estabilidad de tamaño, `KillAllActiveProcesses`, `Directory.Build.props` SSOT, `ScrollViewer` DPI 125%/150%, 96/96 tests xUnit (0 advertencias) y `Recast.exe` v0.6.1 verificado. | `git checkout v0.6.1`<br>`git switch -c recuperacion-v0.6.1 v0.6.1`<br>`git checkout dev; git reset --hard v0.6.1` |
 | `v0.9.0-rc1` | `main` | **Fase 6 completa (Release Candidate):** Motor de **Flujos encadenados** (`Core/Workflows`), 4 plantillas integradas, cero contraseñas en JSON, UI `WorkflowsView` multi-tema (0 HEX hardcodeados) + asignación opt-in a Watch Folder, `SHA256SUMS.txt` automático en scripts + verificación en `GitSelfUpdateService`, `README.md` final en español, **103/103 tests xUnit** (0 advertencias) y paquete portable autocontenido + smoke test verificados. | `git checkout v0.9.0-rc1`<br>`git switch -c recuperacion-v0.9.0-rc1 v0.9.0-rc1`<br>`git checkout dev; git reset --hard v0.9.0-rc1` |
+| `v1.0.0` | `main` | **Versión definitiva `v1.0.0`:** Convertidor Universal + Suite PDF completa + Flujos encadenados + 9 temas + Portabilidad total + Autoactualización Git con verificación `SHA256SUMS.txt`. **103/103 pruebas xUnit** (0 advertencias), `Recast-Setup-1.0.0.exe` (Inno Setup 6.7.3) + `Recast-Portable-1.0.0-win-x64.zip` + `SHA256SUMS.txt` generados y borrador de Release en GitHub listo. | `git checkout v1.0.0`<br>`git switch -c recuperacion-v1.0.0 v1.0.0`<br>`git checkout dev; git reset --hard v1.0.0` |

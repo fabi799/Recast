@@ -63,7 +63,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 SetupIconFile=$iconRel
 UninstallDisplayIcon={app}\Recast.exe
-OutputDir=.
+OutputDir=..
 OutputBaseFilename=Recast-Setup-$version
 Compression=lzma2
 SolidCompression=yes
@@ -104,12 +104,29 @@ Filename: "{app}\Recast.exe"; Description: "Abrir Recast al finalizar"; Flags: n
         }
     }
 
+    if ($null -eq $iscc) {
+        $regPaths = @(
+            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*"
+        )
+        $innoReg = Get-ItemProperty $regPaths -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like '*Inno Setup*' -and $_.InstallLocation } |
+            Select-Object -First 1
+        if ($null -ne $innoReg) {
+            $regCandidate = Join-Path $innoReg.InstallLocation "ISCC.exe"
+            if (Test-Path $regCandidate) {
+                $iscc = Get-Item $regCandidate
+            }
+        }
+    }
+
     if ($null -ne $iscc) {
         Write-Host "=== Compilando Setup.exe con Inno Setup ==="
         & $iscc.FullName $issPath
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-        $setupExe = Join-Path $installerDir "Recast-Setup-$version.exe"
+        $setupExe = Join-Path $root "dist\Recast-Setup-$version.exe"
         if (Test-Path $setupExe) {
             $sumsPath = Join-Path $root "dist\SHA256SUMS.txt"
             $setupName = [System.IO.Path]::GetFileName($setupExe)
