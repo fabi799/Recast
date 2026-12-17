@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:ConversorUniversal.App.ViewModels"
+        xmlns:views="using:ConversorUniversal.App.Views"
         xmlns:upd="using:ConversorUniversal.Core.Updates"
         x:Class="ConversorUniversal.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -482,61 +483,9 @@
         </Grid>
 
         <!-- ==================== 2. SUITE PDF ==================== -->
-        <Grid IsVisible="{Binding IsPdfSection}" RowDefinitions="Auto,Auto,*" RowSpacing="14">
-          <StackPanel Grid.Row="0" Spacing="2">
-            <TextBlock Classes="section-title" Text="Suite PDF" />
-            <TextBlock Classes="muted" FontSize="12" Text="Todas las herramientas PDF ejecutadas 100 % en tu equipo." />
-          </StackPanel>
-
-          <!-- Píldoras de filtro por categoría -->
-          <ItemsControl Grid.Row="1" ItemsSource="{Binding PdfCategories}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <WrapPanel Orientation="Horizontal" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:PdfCategoryFilterViewModel">
-                <Button Classes="pill"
-                        Classes.active="{Binding IsSelected}"
-                        Margin="0,0,8,6"
-                        Content="{Binding Name}"
-                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).FilterPdfCategoryCommand}"
-                        CommandParameter="{Binding}" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-
-          <!-- Tarjetas limpias con icono y LED de motor -->
-          <ScrollViewer Grid.Row="2">
-            <ItemsControl ItemsSource="{Binding FilteredPdfTools}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:PdfToolItemViewModel">
-                  <Border Classes="panel" Width="286" Margin="0,0,12,12" Padding="16">
-                    <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
-                      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
-                        <Border Width="32" Height="32" CornerRadius="6" Background="{DynamicResource BrushBgElevated}" BorderBrush="{DynamicResource BrushBorderDefault}" BorderThickness="1">
-                          <PathIcon Data="{Binding IconGeometry}" Width="16" Height="16" Foreground="{DynamicResource BrushAccentAmber}" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Spacing="1">
-                          <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Classes="muted" FontSize="11" Text="{Binding Category}" />
-                        </StackPanel>
-                        <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{Binding EngineLedColor}" VerticalAlignment="Top" Margin="0,4,0,0" ToolTip.Tip="{Binding EngineStatusTooltip}" />
-                      </Grid>
-                      <TextBlock Grid.Row="1" Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding Description}" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-        </Grid>
+        <Panel IsVisible="{Binding IsPdfSection}">
+          <views:PdfSuiteView DataContext="{Binding PdfSuiteVm}" />
+        </Panel>
 
         <!-- ==================== 3. FLUJOS ==================== -->
         <Grid IsVisible="{Binding IsWorkflowsSection}" RowDefinitions="Auto,*" RowSpacing="16">

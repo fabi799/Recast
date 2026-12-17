@@ -13,6 +13,7 @@ public sealed class UniversalConversionRouter
     private readonly ArchiveConverter _archiveConverter;
     private readonly ImageConverter _imageConverter;
     private readonly VideoAudioConverter _videoAudioConverter;
+    private readonly DocumentEbookConverter _documentEbookConverter;
 
     public UniversalConversionRouter(
         FormatDetector? detector = null,
@@ -28,6 +29,7 @@ public sealed class UniversalConversionRouter
         _archiveConverter = new ArchiveConverter(sharedRunner);
         _imageConverter = new ImageConverter(sharedRunner);
         _videoAudioConverter = new VideoAudioConverter(sharedRunner);
+        _documentEbookConverter = new DocumentEbookConverter(sharedRunner);
     }
 
     public async Task<ConversionResult> ExecuteAsync(
@@ -107,6 +109,8 @@ public sealed class UniversalConversionRouter
             ConversionRoute.Archive7Zip => await _archiveConverter.ConvertAsync(request, engineExe, onProgress, onLogLine, cancellationToken).ConfigureAwait(false),
             ConversionRoute.ImageMagick => await _imageConverter.ConvertAsync(request, engineExe, onProgress, onLogLine, cancellationToken).ConfigureAwait(false),
             ConversionRoute.VideoAudioFfmpeg => await _videoAudioConverter.ConvertAsync(request, engineExe, onProgress, onLogLine, cancellationToken).ConfigureAwait(false),
+            ConversionRoute.DocumentLibreOffice or ConversionRoute.DocumentPandoc or ConversionRoute.EbookCalibre =>
+                await _documentEbookConverter.ConvertAsync(request, engineExe, onProgress, onLogLine, cancellationToken).ConfigureAwait(false),
             _ => new ConversionResult(false, false, false, null, "Ruta de conversión no implementada todavía.", string.Empty, string.Empty, TimeSpan.Zero)
         };
     }
