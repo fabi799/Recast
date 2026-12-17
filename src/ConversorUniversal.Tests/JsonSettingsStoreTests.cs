@@ -23,6 +23,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         Assert.False(settings.WatchFolderEnabled);
         Assert.False(settings.GitUpdate.CheckOnStartup);
         Assert.Equal("main", settings.GitUpdate.Branch);
+        Assert.Equal(GitUpdateMode.GitHubRelease, settings.GitUpdate.Mode);
     }
 
     [Fact]

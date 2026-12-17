@@ -36,7 +36,7 @@ public sealed class GitUpdateSettings
     public string LocalRepoPath { get; set; } = string.Empty;
     public bool UseSemanticTags { get; set; } = true;
     public bool CheckOnStartup { get; set; } = false;
-    public GitUpdateMode Mode { get; set; } = GitUpdateMode.GitLocalBuild;
+    public GitUpdateMode Mode { get; set; } = GitUpdateMode.GitHubRelease;
 }
 
 public sealed class AppSettings

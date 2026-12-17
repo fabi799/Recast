@@ -35,13 +35,13 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private bool _checkOnStartup = false;
 
     [ObservableProperty]
-    private int _selectedModeIndex; // 0 = GitLocalBuild, 1 = GitHubRelease
+    private int _selectedModeIndex = 1; // 0 = GitLocalBuild, 1 = GitHubRelease
 
     [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
-    private string _statusMessage = "Pulsa «Buscar actualizaciones» para comprobar el repositorio Git bajo demanda.";
+    private string _statusMessage = "Pulsa «Buscar» para comprobar si hay una nueva versión en GitHub Releases.";
 
     [ObservableProperty]
     private string _latestVersionDisplay = AppVersionInfo.CurrentTag;
@@ -89,7 +89,20 @@ public sealed partial class UpdatesViewModel : ViewModelBase
             : cfg.LocalRepoPath;
         UseSemanticTags = cfg.UseSemanticTags;
         CheckOnStartup = cfg.CheckOnStartup;
-        SelectedModeIndex = cfg.Mode == GitUpdateMode.GitHubRelease ? 1 : 0;
+
+        // Migración automática para usuarios instalados/portables desde v1.0.0/v1.0.1 sin repo .git local
+        if (cfg.Mode == GitUpdateMode.GitLocalBuild &&
+            string.IsNullOrWhiteSpace(cfg.LocalRepoPath) &&
+            string.IsNullOrWhiteSpace(LocalRepoPath))
+        {
+            cfg.Mode = GitUpdateMode.GitHubRelease;
+            SelectedModeIndex = 1;
+            _saveSettings();
+        }
+        else
+        {
+            SelectedModeIndex = cfg.Mode == GitUpdateMode.GitHubRelease ? 1 : 0;
+        }
     }
 
     private void SyncToSettings()

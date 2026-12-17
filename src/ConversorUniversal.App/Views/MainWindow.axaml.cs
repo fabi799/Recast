@@ -84,20 +84,34 @@ public partial class MainWindow : Window
     private async void OnBrowseInputFolderClick(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
-        var folder = await PickFolderAsync("Seleccionar carpeta de entrada predeterminada", Vm.DefaultInputFolder);
-        if (!string.IsNullOrWhiteSpace(folder))
+        try
         {
-            Vm.DefaultInputFolder = folder;
+            var folder = await PickFolderAsync("Seleccionar carpeta de entrada predeterminada", Vm.DefaultInputFolder);
+            if (!string.IsNullOrWhiteSpace(folder))
+            {
+                Vm.DefaultInputFolder = folder;
+            }
+        }
+        catch (Exception ex)
+        {
+            Vm.AppendLog($"[Entrada] No se pudo abrir el selector de carpeta: {ex.Message}");
         }
     }
 
     private async void OnBrowseOutputFolderClick(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
-        var folder = await PickFolderAsync("Seleccionar carpeta de salida predeterminada", Vm.DefaultOutputFolder);
-        if (!string.IsNullOrWhiteSpace(folder))
+        try
         {
-            Vm.DefaultOutputFolder = folder;
+            var folder = await PickFolderAsync("Seleccionar carpeta de salida predeterminada", Vm.DefaultOutputFolder);
+            if (!string.IsNullOrWhiteSpace(folder))
+            {
+                Vm.DefaultOutputFolder = folder;
+            }
+        }
+        catch (Exception ex)
+        {
+            Vm.AppendLog($"[Salida] No se pudo abrir el selector de carpeta: {ex.Message}");
         }
     }
 
@@ -145,9 +159,17 @@ public partial class MainWindow : Window
     private async Task<string?> PickFolderAsync(string title, string? initialPath)
     {
         IStorageFolder? startFolder = null;
-        if (!string.IsNullOrWhiteSpace(initialPath) && Directory.Exists(initialPath))
+        var candidateDir = ResolveNearestExistingDirectory(initialPath);
+        if (!string.IsNullOrWhiteSpace(candidateDir))
         {
-            startFolder = await StorageProvider.TryGetFolderFromPathAsync(initialPath);
+            try
+            {
+                startFolder = await StorageProvider.TryGetFolderFromPathAsync(candidateDir);
+            }
+            catch
+            {
+                startFolder = null;
+            }
         }
 
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
@@ -158,6 +180,39 @@ public partial class MainWindow : Window
         });
 
         return folders.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    private static string? ResolveNearestExistingDirectory(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            try
+            {
+                var current = path.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                while (!string.IsNullOrWhiteSpace(current))
+                {
+                    if (Directory.Exists(current))
+                    {
+                        return current;
+                    }
+
+                    var parent = Path.GetDirectoryName(current);
+                    if (string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+
+                    current = parent;
+                }
+            }
+            catch
+            {
+                // Ignorar rutas con caracteres inválidos o unidades inaccesibles.
+            }
+        }
+
+        var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        return !string.IsNullOrWhiteSpace(docs) && Directory.Exists(docs) ? docs : null;
     }
 
     private static void OpenFolderInExplorer(string folderPath)
