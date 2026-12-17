@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** Correcciones reales en Windows (`01_SPEC_CORRECCIONES_RECAST.md`) completadas y verificadas en `dev` (pendiente revisión del usuario antes de fusionar a `main`)  
+**Fase actual:** **Parche `v1.0.1` publicado en `main` y GitHub Releases** (listo para probar el autoactualizador desde `v1.0.0`)  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 104/104 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, **63/63 conversiones reales OK** sobre `qa-samples` sin ninguna ventana CMD visible.
+**Estado:** 104/104 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, **63/63 conversiones reales OK**, `Recast-Setup-1.0.1.exe` + `Recast-Portable-1.0.1-win-x64.zip` + `SHA256SUMS.txt` publicados.
 
 ---
 
@@ -73,7 +73,7 @@
 ---
 
 ## 2. Qué queda pendiente
-- Revisión por parte del usuario en `dev` antes de fusionar a `main` y regenerar los entregables `v1.0.1` (si se desea publicar parche).
+- Probar el autoactualizador integrado (`v1.0.0` → `v1.0.1`) y revisar `02_SPEC_APUNTES_A_MARKDOWN_IA.md` para la siguiente iteración en `dev`.
 
 ---
 
@@ -100,3 +100,4 @@
 | `v0.6.1` | `main` | **Auditoría integral de seguridad y estabilidad (`AUDIT_REPORT.md`):** `@argsfile` con ACL + borrado seguro en QPDF, redacción sin degradación silenciosa + saneo de metadatos/XMP/marcadores/anotaciones, validador XREF+`/ByteRange`+PKCS#7, fix `ApplyVisualSignatureAsync` y `PdfCheckBoxField`, LCS 120 pág. (<100 ms), `WatchFolder` con bloqueo `FileShare.Read` + estabilidad de tamaño, `KillAllActiveProcesses`, `Directory.Build.props` SSOT, `ScrollViewer` DPI 125%/150%, 96/96 tests xUnit (0 advertencias) y `Recast.exe` v0.6.1 verificado. | `git checkout v0.6.1`<br>`git switch -c recuperacion-v0.6.1 v0.6.1`<br>`git checkout dev; git reset --hard v0.6.1` |
 | `v0.9.0-rc1` | `main` | **Fase 6 completa (Release Candidate):** Motor de **Flujos encadenados** (`Core/Workflows`), 4 plantillas integradas, cero contraseñas en JSON, UI `WorkflowsView` multi-tema (0 HEX hardcodeados) + asignación opt-in a Watch Folder, `SHA256SUMS.txt` automático en scripts + verificación en `GitSelfUpdateService`, `README.md` final en español, **103/103 tests xUnit** (0 advertencias) y paquete portable autocontenido + smoke test verificados. | `git checkout v0.9.0-rc1`<br>`git switch -c recuperacion-v0.9.0-rc1 v0.9.0-rc1`<br>`git checkout dev; git reset --hard v0.9.0-rc1` |
 | `v1.0.0` | `main` | **Versión definitiva `v1.0.0`:** Convertidor Universal + Suite PDF completa + Flujos encadenados + 9 temas + Portabilidad total + Autoactualización Git con verificación `SHA256SUMS.txt`. **103/103 pruebas xUnit** (0 advertencias), `Recast-Setup-1.0.0.exe` (Inno Setup 6.7.3) + `Recast-Portable-1.0.0-win-x64.zip` + `SHA256SUMS.txt` generados y borrador de Release en GitHub listo. | `git checkout v1.0.0`<br>`git switch -c recuperacion-v1.0.0 v1.0.0`<br>`git checkout dev; git reset --hard v1.0.0` |
+| `v1.0.1` | `main` | **Parche de estabilidad real en Windows:** 0 ventanas CMD (`WindowStyle.Hidden` + `StandardInput` cerrado), LibreOffice `soffice.com` silencioso (`PDF→DOCX` 5,90 MB), Ghostscript `10.08.1` portable sin admin, Poppler detectado a profundidad 6 (`Library\bin`), 7-Zip completo, **63/63 conversiones reales OK** (`qa-samples`), selector de temas 3×3 sin scrollbar, **104/104 pruebas xUnit** y Release `v1.0.1` publicada en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.1`<br>`git switch -c recuperacion-v1.0.1 v1.0.1`<br>`git checkout dev; git reset --hard v1.0.1` |
