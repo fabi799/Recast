@@ -78,6 +78,7 @@ public sealed partial class PdfCategoryFilterViewModel : ViewModelBase
 
 public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
+    private readonly AppRuntimeEnvironment _runtimeEnv;
     private readonly JsonSettingsStore _settingsStore;
     private readonly AppSettings _settings;
     private readonly OutputPathResolver _outputResolver;
@@ -89,7 +90,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly ConversionQueueManager _queueManager;
     private readonly List<PdfToolItemViewModel> _allPdfTools = [];
 
-    public string AppVersion => "v0.3.0";
+    public string AppVersion => "v0.3.1";
+    public string ExecutionModeBadge => _runtimeEnv.IsPortable ? "Portable" : "Instalado";
+
+    [ObservableProperty]
+    private bool _showOnboarding;
 
     // Navegación
     [ObservableProperty]
@@ -184,12 +189,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     public MainWindowViewModel()
     {
-        _settingsStore = new JsonSettingsStore();
+        _runtimeEnv = AppRuntimeEnvironment.CreateDefault();
+        _settingsStore = new JsonSettingsStore(runtimeEnv: _runtimeEnv);
         _settings = _settingsStore.Load();
         _outputResolver = new OutputPathResolver();
         _watchFolderService = new WatchFolderService();
-        _engineDiscovery = new EngineDiscoveryService();
-        _gitSelfUpdateService = new GitSelfUpdateService();
+        _engineDiscovery = new EngineDiscoveryService(runtimeEnv: _runtimeEnv);
+        _gitSelfUpdateService = new GitSelfUpdateService(runtimeEnv: _runtimeEnv);
         _formatDetector = new FormatDetector();
         _conversionRouter = new UniversalConversionRouter(_formatDetector, _outputResolver, _engineDiscovery);
         _queueManager = new ConversionQueueManager(_conversionRouter, _settings.MaxConcurrency);
@@ -198,7 +204,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _queueManager.QueueStateChanged += OnQueueStateChanged;
 
         EnginesVm = new EnginesViewModel(_engineDiscovery, AppendLog);
-        EnginesVm.ScanCompleted += (_, _) => RefreshEngineBadges();
+        EnginesVm.ScanCompleted += (_, _) =>
+        {
+            RefreshEngineBadges();
+            if (!_settings.OnboardingCompleted && EnginesVm.HasMissingEssentialEngines)
+            {
+                ShowOnboarding = true;
+            }
+        };
 
         UpdatesVm = new UpdatesViewModel(
             _gitSelfUpdateService,
@@ -227,7 +240,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             _watchFolderService.Start(DefaultInputFolder);
         }
 
-        AppendLog($"[Sistema] Recast {AppVersion} iniciado (Detección por firma + Verificador de compatibilidad + Cola concurrente).");
+        AppendLog($"[Sistema] Recast {AppVersion} iniciado (Modo {ExecutionModeBadge} · Detección por firma + Verificador + Cola concurrente).");
         _ = EnginesVm.ScanAsync();
 
         if (_settings.GitUpdate.CheckOnStartup)
@@ -438,6 +451,36 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     private void SelectSection(string section) => ActiveSection = section;
+
+    [RelayCommand]
+    private void OpenOnboarding() => ShowOnboarding = true;
+
+    [RelayCommand]
+    private void DismissOnboarding()
+    {
+        ShowOnboarding = false;
+        _settings.OnboardingCompleted = true;
+        SaveSettings();
+        StatusBarMessage = "Recast listo · Puedes instalar motores bajo demanda desde la pestaña Motores.";
+    }
+
+    [RelayCommand]
+    private async Task InstallEssentialPackAsync()
+    {
+        await EnginesVm.InstallPackAsync(EnginePack.Essential);
+        _settings.OnboardingCompleted = true;
+        SaveSettings();
+        ShowOnboarding = false;
+    }
+
+    [RelayCommand]
+    private async Task InstallFullPackAsync()
+    {
+        await EnginesVm.InstallPackAsync(EnginePack.Full);
+        _settings.OnboardingCompleted = true;
+        SaveSettings();
+        ShowOnboarding = false;
+    }
 
     [RelayCommand]
     private void ToggleLogDrawer() => IsLogDrawerExpanded = !IsLogDrawerExpanded;

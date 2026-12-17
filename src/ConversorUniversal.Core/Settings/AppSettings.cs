@@ -59,5 +59,7 @@ public sealed class AppSettings
 
     public int MaxConcurrency { get; set; } = Math.Max(2, Environment.ProcessorCount / 2);
 
+    public bool OnboardingCompleted { get; set; } = false;
+
     public GitUpdateSettings GitUpdate { get; set; } = new();
 }
