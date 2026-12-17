@@ -14,6 +14,21 @@ public sealed class DocumentEbookConverter : IFileConverter
         _runner = runner ?? new ProcessRunner();
     }
 
+    public static string ResolveSilentSofficePath(string sofficePath)
+    {
+        if (string.IsNullOrWhiteSpace(sofficePath)) return sofficePath;
+        if (sofficePath.EndsWith("soffice.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var comSibling = Path.Combine(Path.GetDirectoryName(sofficePath) ?? string.Empty, "soffice.com");
+            if (File.Exists(comSibling))
+            {
+                return comSibling;
+            }
+        }
+
+        return sofficePath;
+    }
+
     public static IReadOnlyList<string> BuildLibreOfficeArgs(
         string inputPath,
         string targetExtension,
@@ -27,26 +42,33 @@ public sealed class DocumentEbookConverter : IFileConverter
         [
             "--headless",
             "--nologo",
+            "--nodefault",
             "--nofirststartwizard",
+            "--norestore",
             $"-env:UserInstallation={profileUri}",
             "--convert-to", ext,
             "--outdir", tempOutDir,
-            inputPath
+            WindowsPathHelper.ToCliSafePath(inputPath)
         ];
     }
 
     public static IReadOnlyList<string> BuildPandocArgs(string inputPath, string outputPath, string targetExtension)
     {
         var ext = targetExtension.TrimStart('.').ToLowerInvariant();
-        var args = new List<string> { inputPath };
+        var args = new List<string> { WindowsPathHelper.ToCliSafePath(inputPath) };
 
-        if (ext is "html" or "tex" or "epub")
+        if (ext == "txt")
+        {
+            args.Add("-t");
+            args.Add("plain");
+        }
+        else if (ext is "html" or "tex" or "epub")
         {
             args.Add("--standalone");
         }
 
         args.Add("-o");
-        args.Add(outputPath);
+        args.Add(WindowsPathHelper.ToCliSafePath(outputPath));
         return args;
     }
 
@@ -87,6 +109,12 @@ public sealed class DocumentEbookConverter : IFileConverter
                 cancellationToken).ConfigureAwait(false);
         }
 
+        var targetNorm = request.TargetExtension.Trim().TrimStart('.').ToLowerInvariant();
+        if (targetNorm == "pdf" && !exeName.Contains("soffice") && !exeName.Contains("ebook-convert"))
+        {
+            return await ConvertMarkupToPdfAsync(request, engineExecutablePath, onProgress, onLogLine, cancellationToken).ConfigureAwait(false);
+        }
+
         return await ConvertDirectAsync(
             request,
             engineExecutablePath,
@@ -95,6 +123,76 @@ public sealed class DocumentEbookConverter : IFileConverter
             onProgress,
             onLogLine,
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ConversionResult> ConvertMarkupToPdfAsync(
+        ConversionRequest request,
+        string pandocPath,
+        Action<double>? onProgress,
+        Action<string>? onLogLine,
+        CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        var tempRoot = Path.Combine(Path.GetTempPath(), "recast_md2pdf_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var isHtmlSource = request.Source.FormatId.Equals("html", StringComparison.OrdinalIgnoreCase);
+            string htmlInputPath;
+
+            if (isHtmlSource)
+            {
+                htmlInputPath = request.Source.FilePath;
+            }
+            else
+            {
+                onProgress?.Invoke(30);
+                onLogLine?.Invoke("Preparando HTML intermedio con Pandoc...");
+                htmlInputPath = Path.Combine(tempRoot, "rendered.html");
+                var pandocRes = await _runner.RunAsync(
+                    new ProcessRunRequest(pandocPath, BuildPandocArgs(request.Source.FilePath, htmlInputPath, ".html")),
+                    onLogLine,
+                    ct).ConfigureAwait(false);
+
+                if (!pandocRes.IsSuccess || !File.Exists(htmlInputPath))
+                {
+                    sw.Stop();
+                    return new ConversionResult(false, false, pandocRes.Cancelled, null,
+                        "Pandoc falló al preparar el documento para PDF.", pandocRes.CommandLineDisplay, pandocRes.StdErr, sw.Elapsed);
+                }
+            }
+
+            var edgeExe = Pdf.ToPdf.PdfConvertToService.FindMicrosoftEdgeExecutable();
+            if (string.IsNullOrWhiteSpace(edgeExe))
+            {
+                sw.Stop();
+                return new ConversionResult(false, false, false, null,
+                    "No se encontró Microsoft Edge para renderizar HTML/Markdown a PDF.", string.Empty, string.Empty, sw.Elapsed);
+            }
+
+            var outDir = Path.GetDirectoryName(request.Destination.OutputPath);
+            if (!string.IsNullOrWhiteSpace(outDir)) Directory.CreateDirectory(outDir);
+
+            onProgress?.Invoke(65);
+            onLogLine?.Invoke("Renderizando PDF con Microsoft Edge headless...");
+            var edgeArgs = Pdf.ToPdf.PdfConvertToService.BuildEdgeHtmlToPdfArgs(htmlInputPath, request.Destination.DisplayPath);
+            var edgeRes = await _runner.RunAsync(new ProcessRunRequest(edgeExe, edgeArgs), onLogLine, ct).ConfigureAwait(false);
+            sw.Stop();
+
+            if (!edgeRes.IsSuccess || !File.Exists(request.Destination.OutputPath) || new FileInfo(request.Destination.OutputPath).Length == 0)
+            {
+                return new ConversionResult(false, false, edgeRes.Cancelled, null,
+                    "Edge headless no pudo generar el PDF.", edgeRes.CommandLineDisplay, edgeRes.StdErr, sw.Elapsed);
+            }
+
+            onProgress?.Invoke(100);
+            return new ConversionResult(true, false, false, request.Destination.DisplayPath,
+                "Documento convertido a PDF (Edge headless).", edgeRes.CommandLineDisplay, edgeRes.StdOut, sw.Elapsed);
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
     }
 
     private async Task<ConversionResult> ConvertWithLibreOfficeAsync(
@@ -118,7 +216,8 @@ public sealed class DocumentEbookConverter : IFileConverter
             onLogLine?.Invoke("Convirtiendo documento con LibreOffice --headless...");
 
             var args = BuildLibreOfficeArgs(request.Source.FilePath, request.TargetExtension, tempOut, tempProfile);
-            var runRes = await _runner.RunAsync(new ProcessRunRequest(sofficePath, args), onLogLine, ct).ConfigureAwait(false);
+            var silentSoffice = ResolveSilentSofficePath(sofficePath);
+            var runRes = await _runner.RunAsync(new ProcessRunRequest(silentSoffice, args), onLogLine, ct).ConfigureAwait(false);
             var techLog = string.Join(Environment.NewLine, new[] { runRes.StdOut, runRes.StdErr }.Where(s => !string.IsNullOrWhiteSpace(s)));
 
             if (!runRes.IsSuccess)
@@ -133,11 +232,12 @@ public sealed class DocumentEbookConverter : IFileConverter
             var produced = Directory.EnumerateFiles(tempOut, "*" + targetExt, SearchOption.TopDirectoryOnly).FirstOrDefault()
                            ?? Directory.EnumerateFiles(tempOut).FirstOrDefault();
 
-            if (string.IsNullOrWhiteSpace(produced) || !File.Exists(produced))
+            if (string.IsNullOrWhiteSpace(produced) || !File.Exists(produced) || new FileInfo(produced).Length == 0)
             {
                 sw.Stop();
+                var detail = string.IsNullOrWhiteSpace(techLog) ? "Archivo de salida vacío o no generado." : techLog;
                 return new ConversionResult(false, false, false, null,
-                    "LibreOffice finalizó pero no generó el archivo de salida esperado.",
+                    $"LibreOffice no generó el archivo {targetExt.ToUpperInvariant()} esperado: {detail}",
                     runRes.CommandLineDisplay, techLog, sw.Elapsed);
             }
 

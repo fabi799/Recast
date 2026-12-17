@@ -159,7 +159,16 @@ public sealed partial class EnginesViewModel : ViewModelBase
                 onLogLine: line => Dispatcher.UIThread.Post(() => _appendLog($"  {line}")));
 
             _appendLog($"[Motores] {result.Message}");
+            Dispatcher.UIThread.Post(() =>
+            {
+                PackInstallStatus = result.Message;
+                PackInstallProgress = result.Success ? 100 : 0;
+            });
             await ScanAsync();
+            if (!result.Success)
+            {
+                Dispatcher.UIThread.Post(() => SummaryText = result.Message);
+            }
         }
         finally
         {

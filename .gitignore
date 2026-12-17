@@ -67,6 +67,8 @@ ebook-convert*
 
 # --- Archivos multimedia, documentos de prueba, comprimidos y cachés ---
 samples/
+qa-samples/
+*.wsb
 test-files/
 tmp/
 temp/

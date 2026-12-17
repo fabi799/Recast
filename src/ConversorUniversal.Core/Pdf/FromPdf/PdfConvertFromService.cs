@@ -76,12 +76,14 @@ public sealed class PdfConvertFromService
         [
             "--headless",
             "--nologo",
+            "--nodefault",
             "--nofirststartwizard",
+            "--norestore",
             $"-env:UserInstallation={profileUri}",
             $"--infilter={inFilter}",
             "--convert-to", ext,
             "--outdir", tempOutDir,
-            inputPdfPath
+            WindowsPathHelper.ToCliSafePath(inputPdfPath)
         ];
     }
 
@@ -219,7 +221,8 @@ public sealed class PdfConvertFromService
             Directory.CreateDirectory(tempProfile);
 
             var args = BuildLibreOfficePdfImportArgs(inputPdfPath, targetExtension, tempOut, tempProfile);
-            var res = await _runner.RunAsync(new ProcessRunRequest(lo.ResolvedPath, args), cancellationToken: cancellationToken).ConfigureAwait(false);
+            var silentSoffice = Converters.DocumentEbookConverter.ResolveSilentSofficePath(lo.ResolvedPath);
+            var res = await _runner.RunAsync(new ProcessRunRequest(silentSoffice, args), cancellationToken: cancellationToken).ConfigureAwait(false);
             var techLog = string.Join(Environment.NewLine, new[] { res.StdOut, res.StdErr }.Where(s => !string.IsNullOrWhiteSpace(s)));
 
             if (!res.IsSuccess)
@@ -232,10 +235,11 @@ public sealed class PdfConvertFromService
             var produced = Directory.EnumerateFiles(tempOut, "*" + normExt).FirstOrDefault()
                            ?? Directory.EnumerateFiles(tempOut).FirstOrDefault();
 
-            if (string.IsNullOrWhiteSpace(produced) || !File.Exists(produced))
+            if (string.IsNullOrWhiteSpace(produced) || !File.Exists(produced) || new FileInfo(produced).Length == 0)
             {
                 sw.Stop();
-                return new PdfOperationResult(false, [], "LibreOffice no generó el archivo de destino esperado.", res.CommandLineDisplay, techLog, sw.Elapsed);
+                var errDetail = string.IsNullOrWhiteSpace(techLog) ? "Archivo de salida vacío o inexistente." : techLog;
+                return new PdfOperationResult(false, [], $"LibreOffice terminó sin generar el {normExt.ToUpperInvariant()} válido: {errDetail}", res.CommandLineDisplay, techLog, sw.Elapsed);
             }
 
             var dest = _outputResolver.ResolveOutputPath(inputPdfPath, normExt, routing, batchFolder);

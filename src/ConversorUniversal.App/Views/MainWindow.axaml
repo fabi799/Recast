@@ -106,7 +106,20 @@
               <PathIcon Data="{StaticResource IconPalette}" Width="15" Height="15" Foreground="{DynamicResource BrushAccentAmber}" />
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">
-                  <StackPanel Width="460" Spacing="10">
+                  <Flyout.FlyoutPresenterTheme>
+                    <ControlTheme TargetType="FlyoutPresenter" BasedOn="{StaticResource {x:Type FlyoutPresenter}}">
+                      <Setter Property="Background" Value="{DynamicResource BrushBgSurface}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource BrushBorderStrong}" />
+                      <Setter Property="BorderThickness" Value="1" />
+                      <Setter Property="CornerRadius" Value="8" />
+                      <Setter Property="Padding" Value="14" />
+                      <Setter Property="MaxWidth" Value="640" />
+                      <Setter Property="MaxHeight" Value="420" />
+                      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+                      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+                    </ControlTheme>
+                  </Flyout.FlyoutPresenterTheme>
+                  <StackPanel Width="560" Spacing="10">
                     <Grid ColumnDefinitions="*,Auto">
                       <StackPanel Spacing="1">
                         <TextBlock Classes="eyebrow" Text="TEMAS DE RECAST" />
@@ -120,7 +133,7 @@
                     <ItemsControl ItemsSource="{Binding AvailableThemes}">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                          <UniformGrid Columns="2" />
+                          <UniformGrid Columns="3" />
                         </ItemsPanelTemplate>
                       </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>

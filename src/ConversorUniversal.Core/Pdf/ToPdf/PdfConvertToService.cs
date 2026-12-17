@@ -225,7 +225,8 @@ public sealed class PdfConvertToService
             Directory.CreateDirectory(tempProfile);
 
             var args = DocumentEbookConverter.BuildLibreOfficeArgs(inputDocPath, ".pdf", tempOut, tempProfile);
-            var run = await _runner.RunAsync(new ProcessRunRequest(loStatus.ResolvedPath, args), cancellationToken: cancellationToken).ConfigureAwait(false);
+            var silentSoffice = DocumentEbookConverter.ResolveSilentSofficePath(loStatus.ResolvedPath);
+            var run = await _runner.RunAsync(new ProcessRunRequest(silentSoffice, args), cancellationToken: cancellationToken).ConfigureAwait(false);
             var log = string.Join(Environment.NewLine, new[] { run.StdOut, run.StdErr }.Where(s => !string.IsNullOrWhiteSpace(s)));
 
             if (!run.IsSuccess)
@@ -235,10 +236,10 @@ public sealed class PdfConvertToService
             }
 
             var produced = Directory.EnumerateFiles(tempOut, "*.pdf").FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(produced) || !File.Exists(produced))
+            if (string.IsNullOrWhiteSpace(produced) || !File.Exists(produced) || new FileInfo(produced).Length == 0)
             {
                 sw.Stop();
-                return new PdfOperationResult(false, [], "LibreOffice terminó sin generar un archivo PDF.", run.CommandLineDisplay, log, sw.Elapsed);
+                return new PdfOperationResult(false, [], "LibreOffice terminó sin generar un archivo PDF válido.", run.CommandLineDisplay, log, sw.Elapsed);
             }
 
             var dest = _outputResolver.ResolveOutputPath(inputDocPath, ".pdf", routing, batchFolder);

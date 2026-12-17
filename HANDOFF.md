@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** **Versión definitiva `v1.0.0` publicada en GitHub** (entregables `Setup.exe`, ZIP Portable y `SHA256SUMS.txt` generados y verificados)  
+**Fase actual:** **Parche `v1.0.1` publicado en `main` y GitHub Releases** (listo para probar el autoactualizador desde `v1.0.0`)  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 103/103 pruebas xUnit aprobadas, 0 advertencias/errores, `Recast-Setup-1.0.0.exe` (Inno Setup 6.7.3) + `Recast-Portable-1.0.0-win-x64.zip` + `SHA256SUMS.txt` verificados y `Recast.exe` v1.0.0 aprobado en smoke test.
+**Estado:** 104/104 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, **63/63 conversiones reales OK**, `Recast-Setup-1.0.1.exe` + `Recast-Portable-1.0.1-win-x64.zip` + `SHA256SUMS.txt` publicados.
 
 ---
 
@@ -58,8 +58,22 @@
 
 ---
 
+- **Correcciones reales en Windows (`dev`, post-`v1.0.0` — `01_SPEC_CORRECCIONES_RECAST.md`):**
+  1. **Cero ventanas CMD visibles:** `ProcessRunner.cs` añade `WindowStyle = ProcessWindowStyle.Hidden` + cierre inmediato de `StandardInput` (evita bloqueos interactivos); `GitSelfUpdateService.cs` añade `-WindowStyle Hidden`; `EngineDiscoveryService.InstallWithWingetAsync` añade `--silent --disable-interactivity`.
+  2. **LibreOffice PDF → Word (`DOCX`) y Office silencioso:** `EngineCatalog` prioriza `soffice.com` sobre `soffice.exe` + `ResolveSilentSofficePath`, flags completos `--headless --nologo --nodefault --nofirststartwizard --norestore`, URI `file:///` validado y verificación estricta `Length > 0` (probado real con PDF complejo de `qa-samples` → `.docx` de 5,90 MB).
+  3. **Ghostscript, Poppler (`pdftoppm`) y 7-Zip completo:** `EngineDiscoveryService` sube `maxDepth` de `3` a `6` (detectando `bin\poppler\poppler-26.09.0\Library\bin\pdftoppm.exe`); Ghostscript añade descarga oficial directa desde `ArtifexSoftware/ghostpdl-downloads` (`gs*w64.exe`) extraída portably sin admin vía `7z`/`7za`; 7-Zip prioriza `7z.exe`/`7za.exe` sobre `7zr.exe` y muestra errores reales en la UI de Motores. **11/11 motores listos en este equipo.**
+  4. **Matriz de conversiones reales (63/63 OK, 0 fallos sobre `qa-samples`):**
+     - *Vídeo/Audio (`FFmpeg`):* `-vn` en todos los destinos de audio (corrige crash por carátula incrustada en MP3 con guion inicial `-Dame Da Ne-...mp3`), `-pix_fmt yuv420p` + escala par para H.264, y aviso claro cuando el vídeo no tiene subtítulos. Probados: `MP4 (200 MB japonés ⧸) → MKV/MOV/AVI/WMV/GIF/WEBP/MP3/WAV/OPUS`, `MP3 → FLAC/OGG/OPUS/M4A/WMA/AIFF`, `WAV → MP3`.
+     - *Imágenes (`ImageMagick`):* `-resize 256x256>` antes de generar `.ico` y `-delete 1--1` al convertir `.ico`/`.gif`/`.tiff` multi-frame a salida única. Probados: `PNG (tildes) → WEBP/JPG/AVIF/TIFF/BMP/ICO/TGA/PDF`, `ICO → PNG/WEBP`.
+     - *Documentos/Ebooks (`LibreOffice` + `Pandoc` + `Edge` + `Calibre`):* `MD/RST/TEX → PDF` vía `Pandoc → HTML → Edge headless`, `-t plain` para Pandoc `.txt`, separación de `.doc` heredado. Probados: `DOCX/XLSX/PPTX/MD/HTML/EPUB`.
+     - *Datos estructurados (nativo) y Archivos (`7-Zip`):* retirado `.zst` no soportado por 7-Zip estándar. Probados: `JSON/CSV → YAML/TOML/XML/JSON/TSV`, `ZIP → 7Z/TAR/GZ/BZ2/XZ`.
+     - *Suite PDF real:* `PDF → DOCX/PPTX` (LibreOffice `soffice.com`), `PDF → MD/XLSX` (nativo), `PDF → PNG` (Poppler), `Comprimir Balanced` (`6,27 → 4,68 MB`, Ghostscript), `PDF/A-2b` (Ghostscript XMP), `Reparar XREF` + `Proteger AES-256 (@argsfile)` + `Desbloquear` (QPDF), `Censura 300 DPI` (Poppler + `PdfPig` 0 fugas).
+  5. **Selector de temas sin scrollbar innecesario:** `MainWindow.axaml` rediseñado en cuadrícula simétrica **3×3** (`Width="560"`) con `FlyoutPresenterTheme` (`ScrollViewer.VerticalScrollBarVisibility="Disabled"`).
+
+---
+
 ## 2. Qué queda pendiente
-- **Proyecto completo en `v1.0.0`:** todas las fases (0 a 6 + auditoría `v0.6.1`) cerradas y verificadas. Revisar el borrador de Release `v1.0.0` en GitHub y pulsar **Publicar** cuando el usuario desee hacerlo público.
+- Probar el autoactualizador integrado (`v1.0.0` → `v1.0.1`) y revisar `02_SPEC_APUNTES_A_MARKDOWN_IA.md` para la siguiente iteración en `dev`.
 
 ---
 
@@ -86,3 +100,4 @@
 | `v0.6.1` | `main` | **Auditoría integral de seguridad y estabilidad (`AUDIT_REPORT.md`):** `@argsfile` con ACL + borrado seguro en QPDF, redacción sin degradación silenciosa + saneo de metadatos/XMP/marcadores/anotaciones, validador XREF+`/ByteRange`+PKCS#7, fix `ApplyVisualSignatureAsync` y `PdfCheckBoxField`, LCS 120 pág. (<100 ms), `WatchFolder` con bloqueo `FileShare.Read` + estabilidad de tamaño, `KillAllActiveProcesses`, `Directory.Build.props` SSOT, `ScrollViewer` DPI 125%/150%, 96/96 tests xUnit (0 advertencias) y `Recast.exe` v0.6.1 verificado. | `git checkout v0.6.1`<br>`git switch -c recuperacion-v0.6.1 v0.6.1`<br>`git checkout dev; git reset --hard v0.6.1` |
 | `v0.9.0-rc1` | `main` | **Fase 6 completa (Release Candidate):** Motor de **Flujos encadenados** (`Core/Workflows`), 4 plantillas integradas, cero contraseñas en JSON, UI `WorkflowsView` multi-tema (0 HEX hardcodeados) + asignación opt-in a Watch Folder, `SHA256SUMS.txt` automático en scripts + verificación en `GitSelfUpdateService`, `README.md` final en español, **103/103 tests xUnit** (0 advertencias) y paquete portable autocontenido + smoke test verificados. | `git checkout v0.9.0-rc1`<br>`git switch -c recuperacion-v0.9.0-rc1 v0.9.0-rc1`<br>`git checkout dev; git reset --hard v0.9.0-rc1` |
 | `v1.0.0` | `main` | **Versión definitiva `v1.0.0`:** Convertidor Universal + Suite PDF completa + Flujos encadenados + 9 temas + Portabilidad total + Autoactualización Git con verificación `SHA256SUMS.txt`. **103/103 pruebas xUnit** (0 advertencias), `Recast-Setup-1.0.0.exe` (Inno Setup 6.7.3) + `Recast-Portable-1.0.0-win-x64.zip` + `SHA256SUMS.txt` generados y borrador de Release en GitHub listo. | `git checkout v1.0.0`<br>`git switch -c recuperacion-v1.0.0 v1.0.0`<br>`git checkout dev; git reset --hard v1.0.0` |
+| `v1.0.1` | `main` | **Parche de estabilidad real en Windows:** 0 ventanas CMD (`WindowStyle.Hidden` + `StandardInput` cerrado), LibreOffice `soffice.com` silencioso (`PDF→DOCX` 5,90 MB), Ghostscript `10.08.1` portable sin admin, Poppler detectado a profundidad 6 (`Library\bin`), 7-Zip completo, **63/63 conversiones reales OK** (`qa-samples`), selector de temas 3×3 sin scrollbar, **104/104 pruebas xUnit** y Release `v1.0.1` publicada en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.1`<br>`git switch -c recuperacion-v1.0.1 v1.0.1`<br>`git checkout dev; git reset --hard v1.0.1` |

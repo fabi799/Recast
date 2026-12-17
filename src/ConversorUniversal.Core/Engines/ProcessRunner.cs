@@ -112,9 +112,11 @@ public sealed class ProcessRunner
                 ? Environment.CurrentDirectory
                 : request.WorkingDirectory,
             UseShellExecute = false,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
@@ -156,6 +158,7 @@ public sealed class ProcessRunner
 
             pid = process.Id;
             ActiveProcesses[pid] = process;
+            try { process.StandardInput.Close(); } catch { }
         }
         catch (Exception ex)
         {

@@ -68,8 +68,17 @@ public static class FormatCompatibilityRegistry
         new(".tar", "TAR", MediaCategory.Archive, ConversionRoute.Archive7Zip, "7zip", true),
         new(".gz", "GZ", MediaCategory.Archive, ConversionRoute.Archive7Zip, "7zip", true),
         new(".bz2", "BZ2", MediaCategory.Archive, ConversionRoute.Archive7Zip, "7zip", true),
-        new(".xz", "XZ", MediaCategory.Archive, ConversionRoute.Archive7Zip, "7zip", true),
-        new(".zst", "ZST", MediaCategory.Archive, ConversionRoute.Archive7Zip, "7zip", true)
+        new(".xz", "XZ", MediaCategory.Archive, ConversionRoute.Archive7Zip, "7zip", true)
+    ];
+
+    private static readonly FormatTargetOption[] LegacyDocTargets =
+    [
+        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".docx", "DOCX", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".odt", "ODT", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".rtf", "RTF", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".html", "HTML", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".txt", "TXT", MediaCategory.Document, ConversionRoute.DocumentLibreOffice, "libreoffice", true)
     ];
 
     private static readonly FormatTargetOption[] WordDocumentTargets =
@@ -105,7 +114,7 @@ public static class FormatCompatibilityRegistry
 
     private static readonly FormatTargetOption[] MarkupDocumentTargets =
     [
-        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.DocumentLibreOffice, "libreoffice", true),
+        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.DocumentPandoc, "pandoc", true),
         new(".docx", "DOCX", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
         new(".odt", "ODT", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
         new(".rtf", "RTF", MediaCategory.Document, ConversionRoute.DocumentPandoc, "pandoc", true),
@@ -301,6 +310,7 @@ public static class FormatCompatibilityRegistry
         "xlsx" or "xls" or "ods" => SpreadsheetTargets,
         "pptx" or "ppt" or "odp" => PresentationTargets,
         "md" or "html" or "txt" or "rst" or "tex" => MarkupDocumentTargets,
+        "doc" => LegacyDocTargets,
         _ => WordDocumentTargets
     };
 

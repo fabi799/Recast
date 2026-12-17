@@ -307,6 +307,55 @@ public sealed class AuditRegressionTests : IDisposable
         Assert.True(res.Cancelled);
     }
 
+    [Fact]
+    public async Task SpecFixes_DeepPopplerDiscovery_SilentLibreOfficeArgs_AndConverterHardening()
+    {
+        // 1. Poppler nested 4 levels deep (bin/poppler/poppler-26.09.0/Library/bin/pdftoppm.exe) MUST be discovered!
+        var fakeBin = Path.Combine(_tempDir, "fake-bin");
+        var deepPopplerDir = Path.Combine(fakeBin, "poppler", "poppler-26.09.0", "Library", "bin");
+        Directory.CreateDirectory(deepPopplerDir);
+        var fakePdftoppm = Path.Combine(deepPopplerDir, "pdftoppm.exe");
+        File.WriteAllText(fakePdftoppm, "stub");
+
+        var discovery = new EngineDiscoveryService(portableBinDirectory: fakeBin, pathOverride: string.Empty);
+        var popplerStatus = await discovery.ProbeByIdAsync("poppler");
+        Assert.NotNull(popplerStatus);
+        Assert.True(popplerStatus!.IsInstalled);
+        Assert.Equal(fakePdftoppm, popplerStatus.ResolvedPath);
+
+        // 2. LibreOffice args include full silent flags and valid file:/// URI with forward slashes
+        var loArgs = ConversorUniversal.Core.Pdf.FromPdf.PdfConvertFromService.BuildLibreOfficePdfImportArgs(
+            @"C:\docs\test.pdf", ".docx", @"C:\tmp\out", @"C:\tmp\prof");
+        Assert.Contains("--headless", loArgs);
+        Assert.Contains("--nologo", loArgs);
+        Assert.Contains("--nodefault", loArgs);
+        Assert.Contains("--nofirststartwizard", loArgs);
+        Assert.Contains("--norestore", loArgs);
+        Assert.Contains(loArgs, a => a.StartsWith("-env:UserInstallation=file:///", StringComparison.Ordinal));
+        Assert.Contains("--infilter=writer_pdf_import", loArgs);
+
+        // 3. Pandoc TXT uses -t plain
+        var pandocTxtArgs = ConversorUniversal.Core.Converters.DocumentEbookConverter.BuildPandocArgs("a.md", "b.txt", ".txt");
+        Assert.Contains("-t", pandocTxtArgs);
+        Assert.Contains("plain", pandocTxtArgs);
+
+        // 4. VideoAudioConverter always includes -vn for audio targets (prevents MP3 album-art crash in OGG/OPUS/WMA)
+        var mp3Info = new ConversorUniversal.Core.Detection.DetectedFileInfo("song.mp3", "mp3", ".mp3", "audio/mpeg", ConversorUniversal.Core.Detection.MediaCategory.Audio, true, false, "MP3");
+        var opusArgs = ConversorUniversal.Core.Converters.VideoAudioConverter.BuildArguments(mp3Info, "out.opus", ".opus", new ConversorUniversal.Core.Converters.ConversionOptions());
+        Assert.Contains("-vn", opusArgs);
+
+        // 5. ImageConverter resizes >256px for ICO output and flattens multi-frame ICO inputs
+        var pngInfo = new ConversorUniversal.Core.Detection.DetectedFileInfo("img.png", "png", ".png", "image/png", ConversorUniversal.Core.Detection.MediaCategory.Image, true, false, "PNG");
+        var icoOutArgs = ConversorUniversal.Core.Converters.ImageConverter.BuildArguments(pngInfo, "out.ico", ".ico", new ConversorUniversal.Core.Converters.ConversionOptions());
+        Assert.Contains("-resize", icoOutArgs);
+        Assert.Contains("256x256>", icoOutArgs);
+
+        var icoInfo = new ConversorUniversal.Core.Detection.DetectedFileInfo("icon.ico", "ico", ".ico", "image/x-icon", ConversorUniversal.Core.Detection.MediaCategory.Image, true, false, "ICO");
+        var icoToPngArgs = ConversorUniversal.Core.Converters.ImageConverter.BuildArguments(icoInfo, "out.png", ".png", new ConversorUniversal.Core.Converters.ConversionOptions());
+        Assert.Contains("-delete", icoToPngArgs);
+        Assert.Contains("1--1", icoToPngArgs);
+    }
+
     private string CreatePdfWithMetadataAndSecret(string fileName, string secret)
     {
         var path = Path.Combine(_tempDir, fileName);
