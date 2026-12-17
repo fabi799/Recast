@@ -83,7 +83,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly GitSelfUpdateService _gitSelfUpdateService;
     private readonly List<PdfToolItemViewModel> _allPdfTools = [];
 
-    public string AppVersion => "v0.2.0";
+    public string AppVersion => "v0.2.1";
 
     // Navegación
     [ObservableProperty]
