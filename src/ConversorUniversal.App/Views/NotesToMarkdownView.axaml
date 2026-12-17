@@ -1,0 +1,293 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ConversorUniversal.App.ViewModels"
+             x:Class="ConversorUniversal.App.Views.NotesToMarkdownView"
+             x:DataType="vm:NotesToMarkdownViewModel"
+             DragDrop.AllowDrop="True">
+
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+
+    <!-- ==================== CABECERA ==================== -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+      <StackPanel Grid.Column="0" Spacing="2">
+        <TextBlock Classes="section-title" Text="Apuntes → Markdown (IA)" />
+        <TextBlock Classes="muted" FontSize="12" Text="Convierte PDFs (nativos/escaneados), fotos de apuntes y documentos de clase a .md limpio 100 % local." />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button IsEnabled="{Binding HasPreview}" Click="OnCopyMarkdownClick">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconCheck}" Width="14" Height="14" Foreground="{DynamicResource BrushAccentAmber}" />
+            <TextBlock Text="{Binding CopyButtonLabel}" />
+          </StackPanel>
+        </Button>
+        <Button IsVisible="{Binding HasLastOutput}" Command="{Binding OpenLastOutputCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconFolderOpen}" Width="14" Height="14" Foreground="{DynamicResource BrushStatusOk}" />
+            <TextBlock Text="Abrir carpeta de salida" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- ==================== CUERPO EN 2 COLUMNAS (DPI-SAFE, 0 HEX) ==================== -->
+    <Grid Grid.Row="1" ColumnDefinitions="440,*" ColumnSpacing="14">
+
+      <!-- COLUMNA IZQUIERDA: ARCHIVOS + OPCIONES -->
+      <ScrollViewer Grid.Column="0">
+        <StackPanel Spacing="12" Margin="0,0,6,0">
+
+          <!-- Lote de archivos reordenable -->
+          <Border Classes="panel" Padding="14">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                <TextBlock Grid.Column="0" Classes="eyebrow" Text="APUNTES DE ENTRADA (ORDEN NATURAL)" VerticalAlignment="Center" />
+                <WrapPanel Grid.Column="1" Orientation="Horizontal">
+                  <Button Margin="0,0,6,0" Padding="8,4" FontSize="12" Content="+ Añadir" Click="OnAddFilesClick" />
+                  <Button Margin="0,0,6,0" Padding="8,4" FontSize="12" Content="Entrada" Command="{Binding LoadFromDefaultInputFolderCommand}" ToolTip.Tip="Cargar desde la carpeta de entrada configurada" />
+                  <Button Padding="8,4" FontSize="12" Content="Limpiar" IsEnabled="{Binding CanClear}" Command="{Binding ClearFilesCommand}" ToolTip.Tip="Limpiar lista de apuntes y vista previa" />
+                </WrapPanel>
+              </Grid>
+
+              <Border Classes="elevated" Padding="12" IsVisible="{Binding !HasFiles}">
+                <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
+                           Text="Arrastra aquí PDFs, imágenes (JPG/PNG/WEBP/HEIC/TIFF/BMP) o documentos (.docx/.pptx/.odt/.odp)." />
+              </Border>
+
+              <ItemsControl ItemsSource="{Binding Files}" IsVisible="{Binding HasFiles}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NotesFileItemViewModel">
+                    <Border Classes="elevated" Padding="8,6" Margin="0,0,0,5">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Classes="badge" Padding="5,1" VerticalAlignment="Center">
+                          <TextBlock Classes="mono" FontSize="10" Text="{Binding ExtensionBadge}" />
+                        </Border>
+                        <TextBlock Grid.Column="1" FontSize="12" Text="{Binding FileName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FullPath}" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Classes="icon-btn" Padding="5,2" Content="↑" Command="{Binding $parent[UserControl].((vm:NotesToMarkdownViewModel)DataContext).MoveFileUpCommand}" CommandParameter="{Binding}" ToolTip.Tip="Subir" />
+                        <Button Grid.Column="3" Classes="icon-btn" Padding="5,2" Content="↓" Command="{Binding $parent[UserControl].((vm:NotesToMarkdownViewModel)DataContext).MoveFileDownCommand}" CommandParameter="{Binding}" ToolTip.Tip="Bajar" />
+                        <Button Grid.Column="4" Classes="icon-btn" Padding="5,2" Content="✕" Command="{Binding $parent[UserControl].((vm:NotesToMarkdownViewModel)DataContext).RemoveFileCommand}" CommandParameter="{Binding}" ToolTip.Tip="Quitar" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <!-- Opciones de extracción y OCR -->
+          <Border Classes="panel" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="eyebrow" Text="EXTRACCIÓN Y OCR LOCAL" />
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Modo PDF:" />
+                <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedPdfStrategyIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="Auto Híbrido (nativo + OCR selectivo)" />
+                  <ComboBoxItem Content="Solo texto nativo (PdfPig)" />
+                  <ComboBoxItem Content="Forzar OCR en todas las páginas" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Idioma OCR:" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding OcrLanguagePresets}" SelectedItem="{Binding SelectedOcrLanguage, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                <TextBox Grid.Column="2" FontFamily="{StaticResource FontMono}" FontSize="12" Text="{Binding CustomOcrLanguage, Mode=TwoWay}" Watermark="Otro (ej. spa+cat)" />
+              </Grid>
+
+              <Border Classes="elevated"
+                      BorderBrush="{DynamicResource BrushStatusWarn}"
+                      Padding="8,6"
+                      IsVisible="{Binding HasMissingOcrLanguages}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                  <TextBlock Grid.Column="0"
+                             FontSize="11"
+                             Foreground="{DynamicResource BrushStatusWarn}"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center"
+                             Text="{Binding MissingOcrLanguagesBanner}" />
+                  <Button Grid.Column="1"
+                          Padding="9,4"
+                          FontSize="11"
+                          IsEnabled="{Binding !IsBusy}"
+                          Command="{Binding DownloadMissingOcrLanguagesCommand}"
+                          Content="Descargar" />
+                </Grid>
+              </Border>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Segmentación:" />
+                <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedOcrPsmIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="Automático (PSM 3)" />
+                  <ComboBoxItem Content="Bloque uniforme (PSM 6)" />
+                </ComboBox>
+              </Grid>
+
+              <CheckBox Content="Mejorar fotos de apuntes (deskew, gris, contraste)" IsChecked="{Binding EnhanceNotePhotos, Mode=TwoWay}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Limpieza IA, Salida y División por tokens -->
+          <Border Classes="panel" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="eyebrow" Text="LIMPIEZA IA Y SALIDA MARKDOWN" />
+
+              <WrapPanel Orientation="Horizontal">
+                <CheckBox Margin="0,0,14,4" Content="Limpiar ruido OCR (esquemas/viñetas)" IsChecked="{Binding CleanOcrNoise, Mode=TwoWay}" />
+                <CheckBox Margin="0,0,14,4" Content="Quitar cabeceras/pies repetidos" IsChecked="{Binding RemoveRepeatedHeadersAndFooters, Mode=TwoWay}" />
+                <CheckBox Margin="0,0,14,4" Content="Unir palabras con guion" IsChecked="{Binding FixHyphenatedLineBreaks, Mode=TwoWay}" />
+                <CheckBox Margin="0,0,14,4" Content="Reconstruir párrafos" IsChecked="{Binding ReflowBrokenParagraphs, Mode=TwoWay}" />
+                <CheckBox Margin="0,0,14,4" Content="Marcadores de página" IsChecked="{Binding IncludePageMarkers, Mode=TwoWay}" />
+                <CheckBox Margin="0,0,14,4" Content="Frontmatter YAML" IsChecked="{Binding IncludeYamlFrontmatter, Mode=TwoWay}" />
+              </WrapPanel>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Modo salida:" />
+                <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedOutputModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="Un .md por archivo" />
+                  <ComboBoxItem Content="Unificar todo en 1 .md (con índice)" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="8" IsVisible="{Binding IsCombinedOutputMode}">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Título combinado:" />
+                <TextBox Grid.Column="1" Text="{Binding CombinedTitle, Mode=TwoWay}" Watermark="Por defecto: carpeta o primer archivo" />
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Dividir por tokens:" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding TokenChunkPresets}" SelectedIndex="{Binding SelectedTokenChunkIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Acordeón plegado por defecto: Visión Local (localhost) -->
+          <Expander Header="Visión Local (localhost — manuscritos y fórmulas LaTeX)" IsExpanded="False" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="9" Margin="2,8,2,2">
+              <CheckBox Content="Activar Visión Local en páginas escaneadas / imágenes" IsChecked="{Binding LocalVisionEnabled, Mode=TwoWay}" />
+
+              <Grid ColumnDefinitions="110,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="URL local:" />
+                <TextBox Grid.Column="1" FontFamily="{StaticResource FontMono}" FontSize="12" Text="{Binding LocalVisionBaseUrl, Mode=TwoWay}" Watermark="http://127.0.0.1:1234/v1" />
+              </Grid>
+
+              <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Modelo:" />
+                <TextBox Grid.Column="1" FontFamily="{StaticResource FontMono}" FontSize="12" Text="{Binding LocalVisionModel, Mode=TwoWay}" Watermark="qwen2.5-vl / llava..." />
+                <Button Grid.Column="2" Padding="8,5" FontSize="11" Content="Probar / Listar" IsEnabled="{Binding !IsProbingVision}" Command="{Binding ProbeLocalVisionModelsCommand}" />
+              </Grid>
+
+              <ComboBox ItemsSource="{Binding DiscoveredVisionModels}"
+                        SelectedItem="{Binding LocalVisionModel, Mode=TwoWay}"
+                        IsVisible="{Binding DiscoveredVisionModels.Count}"
+                        HorizontalAlignment="Stretch" />
+
+              <Grid ColumnDefinitions="110,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="API Key local:" />
+                <TextBox Grid.Column="1" PasswordChar="•" FontSize="12" Text="{Binding LocalVisionApiKey, Mode=TwoWay}" Watermark="Opcional (nunca guardada en disco)" />
+              </Grid>
+
+              <Grid ColumnDefinitions="110,*" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Resolución máx.:" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding VisionImageDimensionPresets}" SelectedIndex="{Binding SelectedVisionDimIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+              </Grid>
+
+              <CheckBox Content="Usar Tesseract como respaldo si falla Visión Local" IsChecked="{Binding FallbackToTesseractOnVisionError, Mode=TwoWay}" />
+
+              <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="{Binding LocalVisionStatusMessage}" />
+            </StackPanel>
+          </Expander>
+
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- COLUMNA DERECHA: VISTA PREVIA MARKDOWN + AVISOS + CONTADOR -->
+      <Border Grid.Column="1" Classes="panel" Padding="14">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+            <TextBlock Grid.Column="0" Classes="eyebrow" Text="VISTA PREVIA MARKDOWN" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="badge" Padding="8,3">
+              <TextBlock Classes="mono" FontSize="11" Text="{Binding MetricsSummary}" />
+            </Border>
+          </Grid>
+
+          <!-- Avisos / Motores o idiomas OCR faltantes con descarga en 1 clic -->
+          <StackPanel Grid.Row="1" Spacing="6" IsVisible="{Binding HasWarnings}">
+            <Border Classes="elevated" BorderBrush="{DynamicResource BrushStatusWarn}" Padding="10,8">
+              <StackPanel Spacing="6">
+                <ItemsControl ItemsSource="{Binding Warnings}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock FontSize="12" Foreground="{DynamicResource BrushStatusWarn}" TextWrapping="Wrap" Text="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <WrapPanel Orientation="Horizontal">
+                  <Button Margin="0,4,8,0"
+                          Padding="10,5"
+                          FontSize="12"
+                          IsVisible="{Binding HasMissingOcrLanguages}"
+                          IsEnabled="{Binding !IsBusy}"
+                          Command="{Binding DownloadMissingOcrLanguagesCommand}"
+                          Content="Descargar idioma OCR en bin/tessdata/" />
+
+                  <ItemsControl ItemsSource="{Binding MissingEngines}" IsVisible="{Binding HasMissingEngines}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Button Margin="0,4,8,0"
+                                Padding="10,5"
+                                FontSize="12"
+                                Content="{Binding StringFormat='Instalar {0}'}"
+                                Command="{Binding $parent[UserControl].((vm:NotesToMarkdownViewModel)DataContext).InstallMissingEngineCommand}"
+                                CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <TextBox Grid.Row="2"
+                   IsReadOnly="True"
+                   AcceptsReturn="True"
+                   TextWrapping="Wrap"
+                   FontFamily="{StaticResource FontMono}"
+                   FontSize="12"
+                   Watermark="Aquí aparecerá el Markdown generado, listo para copiar en 1 clic a tu IA favorita..."
+                   Text="{Binding PreviewMarkdown}" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- ==================== BARRA INFERIOR DE EJECUCIÓN ==================== -->
+    <Border Grid.Row="2" Classes="panel" Padding="14,10">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" VerticalAlignment="Center">
+        <StackPanel Grid.Column="0" Spacing="5" VerticalAlignment="Center">
+          <TextBlock FontSize="12" Text="{Binding StatusMessage}" TextTrimming="CharacterEllipsis" />
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="5"
+                       Foreground="{DynamicResource BrushAccentAmber}"
+                       Background="{DynamicResource BrushBgElevated}"
+                       IsVisible="{Binding IsBusy}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Cancelar" IsVisible="{Binding IsBusy}" Command="{Binding CancelConversionCommand}" />
+          <Button Classes="primary" Padding="16,8" IsEnabled="{Binding CanRun}" Command="{Binding RunConversionCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
+              <TextBlock Text="Convertir a Markdown" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+  </Grid>
+</UserControl>

@@ -140,6 +140,18 @@ public sealed class WorkflowValidator
             yield break;
         }
 
+        if (step.Kind == WorkflowStepKind.NotesToMarkdown)
+        {
+            var strategy = step.GetParam("pdfStrategy", "AutoHybrid");
+            if (strategy.Equals("ForceOcrAllPages", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return "poppler";
+                yield return "tesseract";
+            }
+
+            yield break;
+        }
+
         if (step.Kind == WorkflowStepKind.UniversalConvert)
         {
             var ext = step.GetParam("targetExt").Trim().TrimStart('.').ToLowerInvariant();

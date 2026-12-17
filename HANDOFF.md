@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** **Parche `v1.0.2` publicado en `main` y GitHub Releases**  
+**Fase actual:** **Versión `v1.0.3` publicada en `main` y GitHub Releases**  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 104/104 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, **Releases GitHub por defecto** en Actualizaciones y **selector nativo de Windows** en ambos botones de carpeta I/O; `Recast-Setup-1.0.2.exe` + `Recast-Portable-1.0.2-win-x64.zip` + `SHA256SUMS.txt` publicados.
+**Estado:** 131/131 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, módulo completo **«Apuntes → Markdown (IA)»** (100 % local, OCR híbrido, 2 columnas, `CleanOcrNoise`, soporte `cat`/`spa+cat`, Visión Local `localhost` y botón «Limpiar» sincronizado con la vista previa); `Recast-Setup-1.0.3.exe` + `Recast-Portable-1.0.3-win-x64.zip` + `SHA256SUMS.txt` publicados.
 
 ---
 
@@ -74,10 +74,18 @@
   1. **Actualizaciones en modo `Releases GitHub / Git` por defecto:** `AppSettings` inicia en `GitUpdateMode.GitHubRelease` y `UpdatesViewModel` migra automáticamente configuraciones heredadas de `v1.0.0`/`v1.0.1` sin repositorio `.git` local.
   2. **Selector nativo de Windows en ambos botones de carpeta I/O:** tanto el botón de carpeta de Entrada como el botón de carpeta de Salida abren el diálogo nativo de Windows para elegir carpeta (con resolución resiliente del directorio ancestro más cercano), moviendo «Abrir carpeta de salida en el Explorador» al menú desplegable de opciones de salida.
 
+- **Módulo «Apuntes → Markdown (IA)» (`dev`, post-`v1.0.2` — `02_SPEC_APUNTES_A_MARKDOWN_IA.md`):**
+  1. **Infraestructura compartida:** extraído `Core/Engines/TessdataHelper.cs` (reutilizado por `PdfOptimizeService` y `NotesToMarkdownService` sin duplicar código).
+  2. **Núcleo `Core/NotesToMarkdown/` (8 componentes):** `NotesToMarkdownOptions`, `NotesToMarkdownResult`, `NaturalStringComparer` (orden natural), `PdfColumnLayoutExtractor` (detección de canal de 2 columnas + regla `AutoHybrid` `< 40` alfanuméricos con imagen o `0` en página no vacía), `MarkdownAiCleaner` (cabeceras/pies repetidos `>= 60 %` en `>= 3` págs., unión de guiones preservando código/tablas/listas, reflow de párrafos, viñetas OCR, marcadores de página y frontmatter YAML), `MarkdownChunker` (estimador `CharCount/4` y división semántica sin cortar tablas ni código), `LocalVisionClient` (bloqueo estricto anti-SSRF a `localhost`/`127.0.0.1`/`::1` sin `user:pass@`, cero tráfico automático, `SkiaSharp` JPEG 85 y prompt anti-alucinación) y `NotesToMarkdownService` (UTF-8 sin BOM `\n`, Tesseract a `.txt` UTF-8 sin consola, resiliencia por archivo en lote y limpieza `finally` de `%TEMP%\recast-notes-*`).
+  3. **Integración completa:** habilitado `JPG/PNG/WEBP/HEIC/TIFF/BMP → .md` en `FormatCompatibilityRegistry` y `UniversalConversionRouter`; registrado `WorkflowStepKind.NotesToMarkdown` en `Core/Workflows` (con bloqueo de `apiKey`/`visionApiKey` en `WorkflowStore.SanitizeForPersistence`); nueva vista dedicada **«Apuntes → MD»** (`NotesToMarkdownView` + `NotesToMarkdownViewModel`, 0 HEX hardcodeados verificados por `ThemeCatalogTests`, vista previa + contador de tokens + botón **Copiar Markdown** en 1 clic).
+  4. **Ajustes de calidad OCR y soporte `cat`/`spa+cat`:** añadida opción `CleanOcrNoise = true` en `NotesToMarkdownOptions` y `MarkdownAiCleaner` (elimina líneas basura de esquemas/bordes como `2 ¡2 2 S z z`, `7 7 7`, `Y`, `A`, `*_`, `=_` y normaliza prefijos de viñeta sucios `*_ `, `=_ `, `¡ ` a `- ` protegiendo siglas/fórmulas `ATP`, `NAD+`, `Ca2+`, `pH`, tablas y bloques de código + guiones catalanes `àèòïç`); `TessdataHelper.ResolveTessdataDirectory` prioriza directorios con todos los idiomas de combinaciones como `spa+cat`; `NotesToMarkdownViewModel` detecta en local (sin tráfico de red) qué `.traineddata` falta al elegir `cat`/`spa+cat` con botón inline **Descargar** en 1 clic; añadidos `cat` y `spa+cat` en `PdfSuiteViewModel`.
+  5. **Pulido UI «Limpiar»:** el botón **«Limpiar»** de **«Apuntes → MD»** vacía también la vista previa Markdown, reinicia contadores/avisos/progreso y deshabilita **«Copiar Markdown»** cuando no hay contenido.
+  6. **Verificación:** `scripts/check.ps1` **131/131 pruebas xUnit en verde (0 errores, 0 advertencias)** + pruebas reales locales sobre PDF de 68 páginas (`1,38 s`), PNG español (`0,37 s`) y PNG catalán/bilingüe `spa+cat` (`1,11 s`, 0 ventanas CMD, 0 temporales filtrados) + smoke test `Recast.exe`.
+
 ---
 
 ## 2. Qué queda pendiente
-- Revisar `02_SPEC_APUNTES_A_MARKDOWN_IA.md` para la siguiente iteración en `dev`.
+- Sin tareas pendientes inmediatas tras el cierre de `v1.0.3` en `main`. Listo para nuevas funcionalidades en `dev`.
 
 ---
 
@@ -106,3 +114,4 @@
 | `v1.0.0` | `main` | **Versión definitiva `v1.0.0`:** Convertidor Universal + Suite PDF completa + Flujos encadenados + 9 temas + Portabilidad total + Autoactualización Git con verificación `SHA256SUMS.txt`. **103/103 pruebas xUnit** (0 advertencias), `Recast-Setup-1.0.0.exe` (Inno Setup 6.7.3) + `Recast-Portable-1.0.0-win-x64.zip` + `SHA256SUMS.txt` generados y borrador de Release en GitHub listo. | `git checkout v1.0.0`<br>`git switch -c recuperacion-v1.0.0 v1.0.0`<br>`git checkout dev; git reset --hard v1.0.0` |
 | `v1.0.1` | `main` | **Parche de estabilidad real en Windows:** 0 ventanas CMD (`WindowStyle.Hidden` + `StandardInput` cerrado), LibreOffice `soffice.com` silencioso (`PDF→DOCX` 5,90 MB), Ghostscript `10.08.1` portable sin admin, Poppler detectado a profundidad 6 (`Library\bin`), 7-Zip completo, **63/63 conversiones reales OK** (`qa-samples`), selector de temas 3×3 sin scrollbar, **104/104 pruebas xUnit** y Release `v1.0.1` publicada en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.1`<br>`git switch -c recuperacion-v1.0.1 v1.0.1`<br>`git checkout dev; git reset --hard v1.0.1` |
 | `v1.0.2` | `main` | **Parche UX (Actualizador + Selector de carpetas):** modo `Releases GitHub / Git` por defecto (con migración automática desde `v1.0.0`/`v1.0.1` sin `.git` local), ambos botones de carpeta Entrada/Salida abren el selector nativo de carpetas de Windows (con `PickFolderAsync` blindado), **104/104 pruebas xUnit** (0 advertencias) y Release pública `v1.0.2` en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.2`<br>`git switch -c recuperacion-v1.0.2 v1.0.2`<br>`git checkout dev; git reset --hard v1.0.2` |
+| `v1.0.3` | `main` | **Módulo «Apuntes → Markdown (IA)» (100 % local):** extracción PDF híbrida + 2 columnas (`PdfPig`), limpieza determinista IA + `CleanOcrNoise` (protegiendo fórmulas/siglas y código), soporte fluido `cat`/`spa+cat` con descarga 1 clic (`TessdataHelper`), chunking semántico por tokens, Visión Local estrictamente `localhost`, integración en Convertidor (`img→.md`) y Flujos, vista dedicada multi-tema (0 HEX) con «Limpiar» completo, **131/131 pruebas xUnit** (0 advertencias) y Release pública `v1.0.3` en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.3`<br>`git switch -c recuperacion-v1.0.3 v1.0.3`<br>`git checkout dev; git reset --hard v1.0.3` |

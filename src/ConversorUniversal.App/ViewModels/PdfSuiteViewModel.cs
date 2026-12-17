@@ -247,7 +247,7 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyList<string> OcrLanguageOptions { get; } =
     [
-        "spa", "eng", "spa+eng", "fra", "deu", "por", "ita"
+        "spa", "cat", "spa+cat", "eng", "spa+eng", "fra", "deu", "por", "ita"
     ];
 
     // --- FASE 4: CONVERTIR A PDF ---

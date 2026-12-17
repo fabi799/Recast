@@ -77,7 +77,14 @@ public partial class MainWindow : Window
 
         if (paths.Count > 0)
         {
-            Vm.AddPaths(paths);
+            if (Vm.IsNotesSection)
+            {
+                Vm.NotesVm.AddPaths(paths);
+            }
+            else
+            {
+                Vm.AddPaths(paths);
+            }
         }
     }
 

@@ -13,7 +13,8 @@ public static class FormatCompatibilityRegistry
         new(".gif", "GIF", MediaCategory.Image, ConversionRoute.ImageMagick, "magick", true),
         new(".ico", "ICO", MediaCategory.Image, ConversionRoute.ImageMagick, "magick", true),
         new(".tga", "TGA", MediaCategory.Image, ConversionRoute.ImageMagick, "magick", true),
-        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.ImageMagick, "magick", true)
+        new(".pdf", "PDF", MediaCategory.Pdf, ConversionRoute.ImageMagick, "magick", true),
+        new(".md", "Markdown (OCR IA)", MediaCategory.Document, ConversionRoute.NotesToMarkdown, "tesseract", true)
     ];
 
     private static readonly FormatTargetOption[] VideoTargets =

@@ -131,6 +131,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     public bool IsConverterSection => ActiveSection == "Convertidor";
     public bool IsPdfSection => ActiveSection == "SuitePdf";
+    public bool IsNotesSection => ActiveSection == "Apuntes";
     public bool IsWorkflowsSection => ActiveSection == "Flujos";
     public bool IsEnginesSection => ActiveSection == "Motores";
     public bool IsUpdatesSection => ActiveSection == "Actualizaciones";
@@ -215,6 +216,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public EnginesViewModel EnginesVm { get; }
     public UpdatesViewModel UpdatesVm { get; }
     public PdfSuiteViewModel PdfSuiteVm { get; }
+    public NotesToMarkdownViewModel NotesVm { get; }
     public WorkflowsViewModel WorkflowsVm { get; }
 
     public event EventHandler<string>? RequestOpenFileLocation;
@@ -241,6 +243,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             _outputResolver,
             getRouting: BuildCurrentRoutingOptions,
             getBatchFolder: () => BatchCustomOutputFolder,
+            appendLog: AppendLog,
+            openFileLocation: path => RequestOpenFileLocation?.Invoke(this, path));
+
+        NotesVm = new NotesToMarkdownViewModel(
+            _engineDiscovery,
+            _outputResolver,
+            getRouting: BuildCurrentRoutingOptions,
+            getBatchFolder: () => BatchCustomOutputFolder,
+            getDefaultInputFolder: () => DefaultInputFolder,
+            installEngineById: async engineId =>
+            {
+                var item = EnginesVm.Engines.FirstOrDefault(e => e.Id.Equals(engineId, StringComparison.OrdinalIgnoreCase));
+                if (item is not null)
+                {
+                    await EnginesVm.InstallEngineCommand.ExecuteAsync(item);
+                }
+            },
             appendLog: AppendLog,
             openFileLocation: path => RequestOpenFileLocation?.Invoke(this, path));
 
@@ -479,6 +498,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(IsConverterSection));
         OnPropertyChanged(nameof(IsPdfSection));
+        OnPropertyChanged(nameof(IsNotesSection));
         OnPropertyChanged(nameof(IsWorkflowsSection));
         OnPropertyChanged(nameof(IsEnginesSection));
         OnPropertyChanged(nameof(IsUpdatesSection));
@@ -925,6 +945,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _watchFolderService.Dispose();
         _queueManager.Dispose();
         PdfSuiteVm.Dispose();
+        NotesVm.Dispose();
         WorkflowsVm.Dispose();
         ProcessRunner.KillAllActiveProcesses();
     }

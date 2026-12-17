@@ -82,4 +82,19 @@ public sealed class ThemeCatalogTests
         var xaml = File.ReadAllText(xamlPath);
         Assert.DoesNotMatch(@"#[0-9A-Fa-f]{6,8}", xaml);
     }
+
+    [Fact]
+    public void NotesToMarkdownViewAxaml_ContainsZeroHardcodedHexColors()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ConversorUniversal.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        var xamlPath = Path.Combine(dir!.FullName, "src", "ConversorUniversal.App", "Views", "NotesToMarkdownView.axaml");
+        var xaml = File.ReadAllText(xamlPath);
+        Assert.DoesNotMatch(@"#[0-9A-Fa-f]{6,8}", xaml);
+    }
 }
