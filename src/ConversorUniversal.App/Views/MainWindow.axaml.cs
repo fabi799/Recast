@@ -14,6 +14,43 @@ public partial class MainWindow : Window
         InitializeComponent();
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        DataContextChanged += OnDataContextChanged;
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs e)
+    {
+        if (Vm is not null)
+        {
+            Vm.RequestOpenFileLocation -= OnRequestOpenFileLocation;
+            Vm.RequestOpenFileLocation += OnRequestOpenFileLocation;
+        }
+    }
+
+    private static void OnRequestOpenFileLocation(object? sender, string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"/select,\"{path}\"",
+                    UseShellExecute = true
+                });
+                return;
+            }
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                OpenFolderInExplorer(dir);
+            }
+        }
+        catch
+        {
+            // Ignore shell launch errors.
+        }
     }
 
     private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;

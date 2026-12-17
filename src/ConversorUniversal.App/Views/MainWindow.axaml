@@ -295,17 +295,42 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:InputFileItemViewModel">
                       <Border BorderBrush="{StaticResource BrushBorderDefault}" BorderThickness="0,0,0,1" Padding="14,10">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12" VerticalAlignment="Center">
-                          <PathIcon Grid.Column="0" Data="{StaticResource IconFile}" Width="16" Height="16" Foreground="{StaticResource BrushTextSecondary}" />
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                          <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{Binding StatusLedColor}" VerticalAlignment="Center" ToolTip.Tip="{Binding StatusMessage}" />
                           <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="{Binding FileName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FullPath}" />
                             <TextBlock Classes="mono muted" FontSize="11" Text="{Binding ResolvedOutputPreview, StringFormat='→ {0}'}" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
-                          <Border Grid.Column="2" Classes="badge">
+                          <Border Grid.Column="2" Classes="badge" ToolTip.Tip="{Binding FormatTooltip}">
                             <TextBlock Classes="mono" FontSize="11" Text="{Binding ExtensionBadge}" />
                           </Border>
-                          <TextBlock Grid.Column="3" Classes="mono muted" FontSize="12" Text="{Binding FileSizeDisplay}" Width="68" TextAlignment="Right" />
-                          <Button Grid.Column="4"
+                          <TextBlock Grid.Column="3" Text="→" Foreground="{StaticResource BrushAccentAmber}" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="4"
+                                    ItemsSource="{Binding CompatibleExtensions}"
+                                    SelectedItem="{Binding TargetExtension, Mode=TwoWay}"
+                                    IsEnabled="{Binding HasCompatibleTargets}"
+                                    Width="96"
+                                    FontFamily="{StaticResource FontMono}"
+                                    FontSize="12"
+                                    ToolTip.Tip="Solo formatos compatibles con este archivo" />
+                          <TextBlock Grid.Column="5" Classes="muted" FontSize="11" Text="{Binding StatusMessage}" Width="120" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusMessage}" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2">
+                            <Button Classes="icon-btn"
+                                    IsVisible="{Binding IsCompletedWithOutput}"
+                                    ToolTip.Tip="Mostrar archivo convertido en el Explorador"
+                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenItemOutputFolderCommand}"
+                                    CommandParameter="{Binding}">
+                              <PathIcon Data="{StaticResource IconFolderOpen}" Width="14" Height="14" Foreground="{StaticResource BrushStatusOk}" />
+                            </Button>
+                            <Button Classes="icon-btn"
+                                    IsVisible="{Binding HasLogAvailable}"
+                                    ToolTip.Tip="Ver comando ejecutado y log técnico"
+                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).InspectItemLogCommand}"
+                                    CommandParameter="{Binding}">
+                              <PathIcon Data="{StaticResource IconTerminal}" Width="14" Height="14" />
+                            </Button>
+                          </StackPanel>
+                          <Button Grid.Column="7"
                                   Classes="icon-btn"
                                   ToolTip.Tip="Quitar del lote"
                                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveFileCommand}"
@@ -320,23 +345,69 @@
               </ScrollViewer>
             </Border>
 
-            <!-- Barra inferior de acción clara -->
+            <!-- Barra inferior de acción clara y cola concurrente -->
             <Border Grid.Row="2" Classes="panel" Padding="14,10">
-              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
-                <TextBlock Grid.Column="0" Classes="muted" VerticalAlignment="Center" Text="Convertir todo a:" />
-                <ComboBox Grid.Column="1"
-                          ItemsSource="{Binding QuickTargetExtensions}"
-                          SelectedItem="{Binding DefaultTargetExtension, Mode=TwoWay}"
-                          Width="104"
-                          FontFamily="{StaticResource FontMono}" />
-                <TextBlock Grid.Column="2" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Tus originales nunca se sobrescriben." />
-                <Button Grid.Column="3" Classes="primary" Padding="16,8" IsEnabled="False" ToolTip.Tip="Motor de conversión activo en Fase 2">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
-                    <TextBlock Text="Convertir (Fase 2)" />
+              <StackPanel Spacing="8">
+                <ProgressBar IsVisible="{Binding IsConverting}"
+                             Minimum="0"
+                             Maximum="100"
+                             Value="{Binding GlobalProgressPercent}"
+                             Height="4"
+                             Foreground="{StaticResource BrushAccentAmber}"
+                             Background="{StaticResource BrushBgElevated}" />
+
+                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                  <TextBlock Grid.Column="0" Classes="muted" FontSize="12" VerticalAlignment="Center" Text="Lote (compatibles):" />
+                  <ComboBox Grid.Column="1"
+                            ItemsSource="{Binding BatchAvailableTargets}"
+                            SelectedItem="{Binding SelectedBatchTargetExtension, Mode=TwoWay}"
+                            PlaceholderText="Elegir..."
+                            Width="104"
+                            FontFamily="{StaticResource FontMono}"
+                            ToolTip.Tip="Aplica el formato elegido solo a los archivos compatibles del lote" />
+
+                  <Button Grid.Column="2" Padding="9,6" ToolTip.Tip="Opciones de vídeo, imagen y audio">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <PathIcon Data="{StaticResource IconSliders}" Width="14" Height="14" />
+                      <TextBlock FontSize="12" Text="Ajustes" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <Flyout Placement="TopEdgeAlignedLeft">
+                        <StackPanel Width="260" Spacing="10">
+                          <TextBlock Classes="eyebrow" Text="AJUSTES DE CONVERSIÓN" />
+                          <CheckBox Content="Remux rápido de vídeo (-c copy)" IsChecked="{Binding VideoRemuxCopy, Mode=TwoWay}" />
+                          <StackPanel Spacing="3">
+                            <TextBlock FontSize="12" Classes="muted" Text="{Binding ImageQuality, StringFormat='Calidad imagen: {0}%'}" />
+                            <Slider Minimum="30" Maximum="100" Value="{Binding ImageQuality, Mode=TwoWay}" />
+                          </StackPanel>
+                          <StackPanel Spacing="3">
+                            <TextBlock FontSize="12" Classes="muted" Text="{Binding AudioBitrateKbps, StringFormat='Bitrate audio: {0} kbps'}" />
+                            <Slider Minimum="96" Maximum="320" TickFrequency="32" IsSnapToTickEnabled="True" Value="{Binding AudioBitrateKbps, Mode=TwoWay}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+
+                  <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8">
+                    <Button IsVisible="{Binding IsConverting}"
+                            Content="{Binding PauseResumeLabel}"
+                            Command="{Binding PauseResumeQueueCommand}" />
+                    <Button IsVisible="{Binding IsConverting}"
+                            Content="Cancelar"
+                            Command="{Binding CancelAllCommand}" />
+                    <Button Classes="primary"
+                            Padding="16,8"
+                            IsEnabled="{Binding CanStartConversion}"
+                            Command="{Binding StartConversionCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
+                        <TextBlock Text="Convertir" />
+                      </StackPanel>
+                    </Button>
                   </StackPanel>
-                </Button>
-              </Grid>
+                </Grid>
+              </StackPanel>
             </Border>
           </Grid>
         </Grid>
