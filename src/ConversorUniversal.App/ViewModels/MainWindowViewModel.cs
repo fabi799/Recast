@@ -6,8 +6,11 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ConversorUniversal.Core.Converters;
+using ConversorUniversal.Core.Detection;
 using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Paths;
+using ConversorUniversal.Core.Queue;
 using ConversorUniversal.Core.Settings;
 using ConversorUniversal.Core.Updates;
 
@@ -81,9 +84,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly WatchFolderService _watchFolderService;
     private readonly EngineDiscoveryService _engineDiscovery;
     private readonly GitSelfUpdateService _gitSelfUpdateService;
+    private readonly FormatDetector _formatDetector;
+    private readonly UniversalConversionRouter _conversionRouter;
+    private readonly ConversionQueueManager _queueManager;
     private readonly List<PdfToolItemViewModel> _allPdfTools = [];
 
-    public string AppVersion => "v0.2.1";
+    public string AppVersion => "v0.3.0";
 
     // Navegación
     [ObservableProperty]
@@ -95,12 +101,34 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsEnginesSection => ActiveSection == "Motores";
     public bool IsUpdatesSection => ActiveSection == "Actualizaciones";
 
-    // Estado de lote
+    // Estado de lote y cola concurrente
     public bool HasFiles => LoadedFiles.Count > 0;
     public bool HasNoFiles => LoadedFiles.Count == 0;
+    public bool CanStartConversion => HasFiles && !IsConverting && LoadedFiles.Any(f => f.HasCompatibleTargets);
+
+    [ObservableProperty]
+    private bool _isConverting;
+
+    [ObservableProperty]
+    private bool _isQueuePaused;
+
+    public string PauseResumeLabel => IsQueuePaused ? "Reanudar" : "Pausar";
+
+    [ObservableProperty]
+    private double _globalProgressPercent;
 
     [ObservableProperty]
     private string _enginesBadgeText = "0/11";
+
+    // Opciones de conversión (compactas en Flyout)
+    [ObservableProperty]
+    private bool _videoRemuxCopy;
+
+    [ObservableProperty]
+    private int _imageQuality = 90;
+
+    [ObservableProperty]
+    private int _audioBitrateKbps = 192;
 
     // Barra superior slim de Rutas I/O
     [ObservableProperty]
@@ -118,16 +146,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private string _batchCustomOutputFolder = string.Empty;
 
     [ObservableProperty]
-    private int _selectedOutputModeIndex; // 0 = FixedFolder, 1 = SameAsOriginal, 2 = BatchCustom
+    private int _selectedOutputModeIndex;
 
     [ObservableProperty]
-    private int _selectedSubfolderModeIndex; // 0 = None, 1 = ByFormat, 2 = ByDate
+    private int _selectedSubfolderModeIndex;
 
     [ObservableProperty]
-    private int _selectedCollisionPolicyIndex; // 0 = RenameSequential, 1 = Skip, 2 = Overwrite
+    private int _selectedCollisionPolicyIndex;
 
     [ObservableProperty]
-    private string _defaultTargetExtension = ".pdf";
+    private string? _selectedBatchTargetExtension;
 
     public string OutputModeBadge => SelectedOutputModeIndex switch
     {
@@ -136,25 +164,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _ => "Carpeta fija"
     };
 
-    // Registro técnico plegado por defecto para no saturar la pantalla
+    // Registro técnico plegado por defecto
     [ObservableProperty]
     private bool _isLogDrawerExpanded = false;
 
     [ObservableProperty]
-    private string _statusBarMessage = "Recast listo · 100 % local · Originales protegidos";
+    private string _statusBarMessage = "Recast listo · 100 % local · Verificador de compatibilidad activo";
 
     public ObservableCollection<InputFileItemViewModel> LoadedFiles { get; } = [];
+    public ObservableCollection<string> BatchAvailableTargets { get; } = [];
     public ObservableCollection<string> ActivityLogs { get; } = [];
     public ObservableCollection<PdfCategoryFilterViewModel> PdfCategories { get; } = [];
     public ObservableCollection<PdfToolItemViewModel> FilteredPdfTools { get; } = [];
 
-    public IReadOnlyList<string> QuickTargetExtensions { get; } =
-    [
-        ".pdf", ".mp4", ".mkv", ".mp3", ".flac", ".png", ".webp", ".avif", ".docx", ".md", ".json", ".yaml", ".csv", ".zip", ".7z"
-    ];
-
     public EnginesViewModel EnginesVm { get; }
     public UpdatesViewModel UpdatesVm { get; }
+
+    public event EventHandler<string>? RequestOpenFileLocation;
 
     public MainWindowViewModel()
     {
@@ -164,6 +190,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _watchFolderService = new WatchFolderService();
         _engineDiscovery = new EngineDiscoveryService();
         _gitSelfUpdateService = new GitSelfUpdateService();
+        _formatDetector = new FormatDetector();
+        _conversionRouter = new UniversalConversionRouter(_formatDetector, _outputResolver, _engineDiscovery);
+        _queueManager = new ConversionQueueManager(_conversionRouter, _settings.MaxConcurrency);
+
+        _queueManager.JobUpdated += OnQueueJobUpdated;
+        _queueManager.QueueStateChanged += OnQueueStateChanged;
 
         EnginesVm = new EnginesViewModel(_engineDiscovery, AppendLog);
         EnginesVm.ScanCompleted += (_, _) => RefreshEngineBadges();
@@ -173,13 +205,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             _settings,
             SaveSettings,
             AppendLog,
-            hasActiveJobs: () => false,
+            hasActiveJobs: () => _queueManager.HasActiveJobs,
             requestAppShutdown: RequestShutdown);
 
         LoadedFiles.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasFiles));
             OnPropertyChanged(nameof(HasNoFiles));
+            OnPropertyChanged(nameof(CanStartConversion));
+            RefreshBatchAvailableTargets();
         };
 
         LoadSettingsIntoProperties();
@@ -193,7 +227,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             _watchFolderService.Start(DefaultInputFolder);
         }
 
-        AppendLog($"[Sistema] Recast {AppVersion} iniciado (Estudio Grafito · .NET 10 + Avalonia 11).");
+        AppendLog($"[Sistema] Recast {AppVersion} iniciado (Detección por firma + Verificador de compatibilidad + Cola concurrente).");
         _ = EnginesVm.ScanAsync();
 
         if (_settings.GitUpdate.CheckOnStartup)
@@ -255,6 +289,55 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             tool.IsEngineReady = EnginesVm.IsEngineInstalled(tool.RequiredEngineId);
         }
     }
+
+    private void RefreshBatchAvailableTargets()
+    {
+        var union = LoadedFiles
+            .SelectMany(f => f.CompatibleExtensions)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        BatchAvailableTargets.Clear();
+        foreach (var ext in union)
+        {
+            BatchAvailableTargets.Add(ext);
+        }
+
+        if (SelectedBatchTargetExtension is not null && !union.Contains(SelectedBatchTargetExtension, StringComparer.OrdinalIgnoreCase))
+        {
+            SelectedBatchTargetExtension = null;
+        }
+    }
+
+    partial void OnSelectedBatchTargetExtensionChanged(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+
+        var updated = 0;
+        var skippedIncompatible = 0;
+        foreach (var item in LoadedFiles)
+        {
+            if (item.SupportsTarget(value))
+            {
+                item.TargetExtension = value;
+                updated++;
+            }
+            else
+            {
+                skippedIncompatible++;
+            }
+        }
+
+        if (updated > 0)
+        {
+            StatusBarMessage = skippedIncompatible > 0
+                ? $"Aplicado {value.ToUpperInvariant()} a {updated} archivo(s) compatibles ({skippedIncompatible} omitidos por incompatibilidad)."
+                : $"Aplicado {value.ToUpperInvariant()} a {updated} archivo(s).";
+        }
+    }
+
+    partial void OnIsConvertingChanged(bool value) => OnPropertyChanged(nameof(CanStartConversion));
+    partial void OnIsQueuePausedChanged(bool value) => OnPropertyChanged(nameof(PauseResumeLabel));
 
     [RelayCommand]
     private void FilterPdfCategory(PdfCategoryFilterViewModel? selected)
@@ -353,27 +436,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         RecalculateAllOutputPreviews();
     }
 
-    partial void OnDefaultTargetExtensionChanged(string value)
-    {
-        foreach (var item in LoadedFiles)
-        {
-            item.TargetExtension = value;
-        }
-
-        RecalculateAllOutputPreviews();
-    }
+    [RelayCommand]
+    private void SelectSection(string section) => ActiveSection = section;
 
     [RelayCommand]
-    private void SelectSection(string section)
-    {
-        ActiveSection = section;
-    }
-
-    [RelayCommand]
-    private void ToggleLogDrawer()
-    {
-        IsLogDrawerExpanded = !IsLogDrawerExpanded;
-    }
+    private void ToggleLogDrawer() => IsLogDrawerExpanded = !IsLogDrawerExpanded;
 
     [RelayCommand]
     public void LoadAllFromInputFolder()
@@ -395,16 +462,134 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ClearLoadedFiles()
     {
+        if (IsConverting) return;
         LoadedFiles.Clear();
+        GlobalProgressPercent = 0;
         StatusBarMessage = "Lista vaciada.";
     }
 
     [RelayCommand]
     private void RemoveFile(InputFileItemViewModel? item)
     {
-        if (item is not null)
+        if (item is not null && !IsConverting)
         {
             LoadedFiles.Remove(item);
+        }
+    }
+
+    [RelayCommand]
+    private async Task StartConversionAsync()
+    {
+        if (!CanStartConversion) return;
+
+        var candidates = LoadedFiles.Where(f => f.HasCompatibleTargets && !string.IsNullOrWhiteSpace(f.TargetExtension)).ToList();
+        if (candidates.Count == 0)
+        {
+            StatusBarMessage = "No hay archivos con formato de destino compatible seleccionado.";
+            return;
+        }
+
+        IsConverting = true;
+        IsQueuePaused = false;
+        GlobalProgressPercent = 0;
+
+        var routing = new OutputRoutingOptions(
+            DefaultOutputFolder,
+            (OutputDestinationMode)Math.Clamp(SelectedOutputModeIndex, 0, 2),
+            (SubfolderMode)Math.Clamp(SelectedSubfolderModeIndex, 0, 2),
+            (CollisionPolicy)Math.Clamp(SelectedCollisionPolicyIndex, 0, 2));
+
+        var convOpts = new ConversionOptions(
+            VideoRemuxCopy: VideoRemuxCopy,
+            ImageQuality: Math.Clamp(ImageQuality, 10, 100),
+            AudioBitrateKbps: Math.Clamp(AudioBitrateKbps, 64, 512));
+
+        var requests = candidates.Select(item => new ConversionJobRequest(
+            item.JobId,
+            item.FullPath,
+            item.DetectedInfo,
+            item.TargetExtension,
+            convOpts)).ToList();
+
+        AppendLog($"[Cola] Iniciando conversión de {requests.Count} archivo(s) (concurrencia: {_settings.MaxConcurrency})...");
+        StatusBarMessage = $"Convirtiendo {requests.Count} archivo(s)…";
+
+        try
+        {
+            var results = await _queueManager.RunBatchAsync(requests, routing, BatchCustomOutputFolder);
+            var ok = results.Count(r => r.Status == JobStatus.Completed);
+            var skipped = results.Count(r => r.Status == JobStatus.Skipped);
+            var failed = results.Count(r => r.Status == JobStatus.Failed);
+            var cancelled = results.Count(r => r.Status == JobStatus.Cancelled);
+
+            StatusBarMessage = $"Finalizado: {ok} convertidos" +
+                               (skipped > 0 ? $", {skipped} omitidos" : "") +
+                               (failed > 0 ? $", {failed} con error" : "") +
+                               (cancelled > 0 ? $", {cancelled} cancelados" : "") + ".";
+            AppendLog($"[Cola] {StatusBarMessage}");
+            RecalculateAllOutputPreviews();
+        }
+        finally
+        {
+            IsConverting = false;
+            IsQueuePaused = false;
+        }
+    }
+
+    [RelayCommand]
+    private void PauseResumeQueue()
+    {
+        if (!IsConverting) return;
+        if (_queueManager.IsPaused)
+        {
+            _queueManager.Resume();
+            IsQueuePaused = false;
+            StatusBarMessage = "Cola reanudada.";
+            AppendLog("[Cola] Reanudada.");
+        }
+        else
+        {
+            _queueManager.Pause();
+            IsQueuePaused = true;
+            StatusBarMessage = "Cola en pausa.";
+            AppendLog("[Cola] Pausada.");
+        }
+    }
+
+    [RelayCommand]
+    private void CancelAll()
+    {
+        if (!IsConverting) return;
+        _queueManager.CancelAll();
+        StatusBarMessage = "Cancelando trabajos activos…";
+        AppendLog("[Cola] Cancelación solicitada por el usuario.");
+    }
+
+    [RelayCommand]
+    private void OpenItemOutputFolder(InputFileItemViewModel? item)
+    {
+        if (item is null) return;
+        var target = !string.IsNullOrWhiteSpace(item.OutputFilePath) ? item.OutputFilePath : item.ResolvedOutputPreview;
+        if (!string.IsNullOrWhiteSpace(target))
+        {
+            RequestOpenFileLocation?.Invoke(this, target);
+        }
+    }
+
+    [RelayCommand]
+    private void InspectItemLog(InputFileItemViewModel? item)
+    {
+        if (item is null) return;
+        IsLogDrawerExpanded = true;
+        AppendLog($"--- Detalle de {item.FileName} ({item.ExtensionBadge} → {item.TargetExtension}) ---");
+        if (!string.IsNullOrWhiteSpace(item.ExecutedCommand))
+        {
+            AppendLog($"$ {item.ExecutedCommand}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.TechnicalLog))
+        {
+            AppendLog(item.TechnicalLog);
         }
     }
 
@@ -438,8 +623,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (added > 0)
         {
             RecalculateAllOutputPreviews();
-            StatusBarMessage = $"{LoadedFiles.Count} archivo(s) listos en el lote.";
-            AppendLog($"[Entrada] Añadidos {added} archivo(s) al lote.");
+            StatusBarMessage = $"{LoadedFiles.Count} archivo(s) listos · formatos verificados por firma.";
+            AppendLog($"[Entrada] Añadidos {added} archivo(s) con verificación de compatibilidad.");
         }
     }
 
@@ -450,7 +635,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        LoadedFiles.Add(new InputFileItemViewModel(filePath, DefaultTargetExtension));
+        var detected = _formatDetector.Detect(filePath);
+        var compatible = FormatCompatibilityRegistry.GetCompatibleTargets(detected);
+        var defaultTarget = FormatCompatibilityRegistry.GetDefaultTarget(detected);
+
+        var item = new InputFileItemViewModel(
+            filePath,
+            detected,
+            compatible,
+            defaultTarget,
+            onTargetChanged: RecalculateSingleOutputPreview);
+
+        LoadedFiles.Add(item);
+
+        if (detected.ExtensionMismatch)
+        {
+            AppendLog($"[Detección] '{Path.GetFileName(filePath)}' tiene firma real {detected.DisplayLabel} ({detected.MimeType}).");
+        }
+
         return true;
     }
 
@@ -467,31 +669,65 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         });
     }
 
+    private void OnQueueJobUpdated(object? sender, ConversionJobRecord record)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var item = LoadedFiles.FirstOrDefault(f => f.JobId == record.Id);
+            item?.ApplyJobUpdate(record);
+
+            if (record.Status is JobStatus.Completed or JobStatus.Failed)
+            {
+                var tag = record.Status == JobStatus.Completed ? "OK" : "ERROR";
+                AppendLog($"[{tag}] {Path.GetFileName(record.SourcePath)} → {record.TargetExtension}: {record.Message}");
+            }
+        });
+    }
+
+    private void OnQueueStateChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            GlobalProgressPercent = _queueManager.GlobalProgressPercent;
+        });
+    }
+
     public void RecalculateAllOutputPreviews()
     {
+        foreach (var item in LoadedFiles)
+        {
+            RecalculateSingleOutputPreview(item);
+        }
+    }
+
+    private void RecalculateSingleOutputPreview(InputFileItemViewModel item)
+    {
+        if (string.IsNullOrWhiteSpace(item.TargetExtension))
+        {
+            item.ResolvedOutputPreview = "Sin formato destino compatible";
+            return;
+        }
+
         var routing = new OutputRoutingOptions(
             DefaultOutputFolder,
             (OutputDestinationMode)Math.Clamp(SelectedOutputModeIndex, 0, 2),
             (SubfolderMode)Math.Clamp(SelectedSubfolderModeIndex, 0, 2),
             (CollisionPolicy)Math.Clamp(SelectedCollisionPolicyIndex, 0, 2));
 
-        foreach (var item in LoadedFiles)
-        {
-            var resolved = _outputResolver.ResolveOutputPath(
-                item.FullPath,
-                item.TargetExtension,
-                routing,
-                BatchCustomOutputFolder);
+        var resolved = _outputResolver.ResolveOutputPath(
+            item.FullPath,
+            item.TargetExtension,
+            routing,
+            BatchCustomOutputFolder);
 
-            item.ResolvedOutputPreview = resolved.DisplayPath;
-            item.RoutingBadge = resolved.Skipped
-                ? "Omitir"
-                : resolved.ProtectedOriginal
-                    ? "Protegido"
-                    : resolved.WasRenamed
-                        ? "Renombrado"
-                        : "Listo";
-        }
+        item.ResolvedOutputPreview = resolved.DisplayPath;
+        item.RoutingBadge = resolved.Skipped
+            ? "Omitir"
+            : resolved.ProtectedOriginal
+                ? "Protegido"
+                : resolved.WasRenamed
+                    ? "Renombrado"
+                    : "Listo";
     }
 
     public void AppendLog(string line)
@@ -533,5 +769,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public void Dispose()
     {
         _watchFolderService.Dispose();
+        _queueManager.Dispose();
     }
 }

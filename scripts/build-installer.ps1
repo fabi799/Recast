@@ -16,11 +16,11 @@ $issPath = Join-Path $installerDir "Recast.iss"
 $issContent = @"
 [Setup]
 AppName=Recast
-AppVersion=0.2.1
+AppVersion=0.3.0
 DefaultDirName={autopf}\Recast
 DefaultGroupName=Recast
 OutputDir=.
-OutputBaseFilename=Recast-Setup-0.2.1
+OutputBaseFilename=Recast-Setup-0.3.0
 Compression=lzma
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
