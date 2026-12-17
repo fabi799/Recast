@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** **Versión `v1.0.3` publicada en `main` y GitHub Releases**  
+**Fase actual:** **Versión `v1.0.4` publicada en `main` y GitHub Releases**  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 131/131 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, módulo completo **«Apuntes → Markdown (IA)»** (100 % local, OCR híbrido, 2 columnas, `CleanOcrNoise`, soporte `cat`/`spa+cat`, Visión Local `localhost` y botón «Limpiar» sincronizado con la vista previa); `Recast-Setup-1.0.3.exe` + `Recast-Portable-1.0.3-win-x64.zip` + `SHA256SUMS.txt` publicados.
+**Estado:** 133/133 pruebas xUnit aprobadas, 0 advertencias/errores, descarga portable de **Ghostscript** corregida para PCs limpios (`7z.exe + 7z.dll` completo sin admin + respaldo HTML de GitHub); `Recast-Setup-1.0.4.exe` + `Recast-Portable-1.0.4-win-x64.zip` + `SHA256SUMS.txt` publicados.
 
 ---
 
@@ -82,10 +82,14 @@
   5. **Pulido UI «Limpiar»:** el botón **«Limpiar»** de **«Apuntes → MD»** vacía también la vista previa Markdown, reinicia contadores/avisos/progreso y deshabilita **«Copiar Markdown»** cuando no hay contenido.
   6. **Verificación:** `scripts/check.ps1` **131/131 pruebas xUnit en verde (0 errores, 0 advertencias)** + pruebas reales locales sobre PDF de 68 páginas (`1,38 s`), PNG español (`0,37 s`) y PNG catalán/bilingüe `spa+cat` (`1,11 s`, 0 ventanas CMD, 0 temporales filtrados) + smoke test `Recast.exe`.
 
+- **Fix Ghostscript en PCs limpios (`dev`, post-`v1.0.3`):**
+  - **Causa raíz:** en equipos sin `7-Zip` instalado en el sistema, `7z*-extra.7z` solo incluía `7za.exe` standalone, que no soporta extraer instaladores NSIS (`gs*w64.exe`) ni archivos `.rar`.
+  - **Solución:** `EngineCatalog` y `PortableEngineDownloader` descargan y extraen `7z*-x64.exe` (vía `7zr.exe` temporal) para instalar el paquete completo `7z.exe + 7z.dll` en `bin/7zip/`, exigen `HasFull7zWithDll` para extracción NSIS de Ghostscript sin admin/UAC, añaden respaldo HTML (`releases/expanded_assets`) si la API de GitHub devuelve límite de cuota, y limpian `recast_7zboot_*` en `finally`. Verificado con **133/133 pruebas xUnit** y simulación real de `bin/` vacío (`gswin64c --version` = `10.08.1`).
+
 ---
 
 ## 2. Qué queda pendiente
-- Sin tareas pendientes inmediatas tras el cierre de `v1.0.3` en `main`. Listo para nuevas funcionalidades en `dev`.
+- Sin tareas pendientes inmediatas tras el cierre de `v1.0.4` en `main`. Listo para nuevas funcionalidades en `dev`.
 
 ---
 
@@ -115,3 +119,4 @@
 | `v1.0.1` | `main` | **Parche de estabilidad real en Windows:** 0 ventanas CMD (`WindowStyle.Hidden` + `StandardInput` cerrado), LibreOffice `soffice.com` silencioso (`PDF→DOCX` 5,90 MB), Ghostscript `10.08.1` portable sin admin, Poppler detectado a profundidad 6 (`Library\bin`), 7-Zip completo, **63/63 conversiones reales OK** (`qa-samples`), selector de temas 3×3 sin scrollbar, **104/104 pruebas xUnit** y Release `v1.0.1` publicada en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.1`<br>`git switch -c recuperacion-v1.0.1 v1.0.1`<br>`git checkout dev; git reset --hard v1.0.1` |
 | `v1.0.2` | `main` | **Parche UX (Actualizador + Selector de carpetas):** modo `Releases GitHub / Git` por defecto (con migración automática desde `v1.0.0`/`v1.0.1` sin `.git` local), ambos botones de carpeta Entrada/Salida abren el selector nativo de carpetas de Windows (con `PickFolderAsync` blindado), **104/104 pruebas xUnit** (0 advertencias) y Release pública `v1.0.2` en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.2`<br>`git switch -c recuperacion-v1.0.2 v1.0.2`<br>`git checkout dev; git reset --hard v1.0.2` |
 | `v1.0.3` | `main` | **Módulo «Apuntes → Markdown (IA)» (100 % local):** extracción PDF híbrida + 2 columnas (`PdfPig`), limpieza determinista IA + `CleanOcrNoise` (protegiendo fórmulas/siglas y código), soporte fluido `cat`/`spa+cat` con descarga 1 clic (`TessdataHelper`), chunking semántico por tokens, Visión Local estrictamente `localhost`, integración en Convertidor (`img→.md`) y Flujos, vista dedicada multi-tema (0 HEX) con «Limpiar» completo, **131/131 pruebas xUnit** (0 advertencias) y Release pública `v1.0.3` en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.3`<br>`git switch -c recuperacion-v1.0.3 v1.0.3`<br>`git checkout dev; git reset --hard v1.0.3` |
+| `v1.0.4` | `main` | **Fix Ghostscript y 7-Zip completo en PCs limpios:** descarga y extracción portable de `7z.exe + 7z.dll` (`7z*-x64.exe` vía `7zr.exe` temporal) para extraer instaladores NSIS de Ghostscript y `.rar` sin admin ni UAC, respaldo HTML de GitHub ante límites de API, limpieza de temporales `recast_7zboot_*`, **133/133 pruebas xUnit** (0 advertencias) y Release pública `v1.0.4` en GitHub con `Setup.exe`, ZIP Portable y `SHA256SUMS.txt`. | `git checkout v1.0.4`<br>`git switch -c recuperacion-v1.0.4 v1.0.4`<br>`git checkout dev; git reset --hard v1.0.4` |

@@ -35,8 +35,8 @@ Las compilaciones oficiales de entrega son **autocontenidas (`--self-contained t
 Cada entrega genera un archivo `SHA256SUMS.txt`. Para verificar tu descarga en PowerShell:
 
 ```powershell
-Get-FileHash .\Recast-Setup-1.0.3.exe -Algorithm SHA256
-Get-FileHash .\Recast-Portable-1.0.3-win-x64.zip -Algorithm SHA256
+Get-FileHash .\Recast-Setup-1.0.4.exe -Algorithm SHA256
+Get-FileHash .\Recast-Portable-1.0.4-win-x64.zip -Algorithm SHA256
 ```
 Compara el hash resultante con la línea correspondiente en `SHA256SUMS.txt`.
 

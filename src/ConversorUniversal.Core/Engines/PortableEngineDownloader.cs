@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ConversorUniversal.Core.Settings;
 
 namespace ConversorUniversal.Core.Engines;
@@ -24,6 +25,39 @@ public sealed class PortableEngineDownloader
     {
         _discovery = discovery;
         _runner = runner ?? new ProcessRunner();
+    }
+
+    private static readonly Regex GitHubApiRepoRegex = new(
+        @"^https?://api\.github\.com/repos/(?<owner>[^/]+)/(?<repo>[^/]+)/releases/latest/?$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex ExpandedAssetHrefRegex = new(
+        @"href=""(?<href>/[^""]+/releases/download/[^""]+)""",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    public static bool HasFull7zWithDll(string? exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return false;
+        if (!Path.GetFileName(exePath).Equals("7z.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        var dir = Path.GetDirectoryName(exePath);
+        return !string.IsNullOrWhiteSpace(dir) && File.Exists(Path.Combine(dir, "7z.dll"));
+    }
+
+    public static string? ParseAssetUrlFromExpandedAssetsHtml(string html, string pattern, string requiredExt)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return null;
+        foreach (Match match in ExpandedAssetHrefRegex.Matches(html))
+        {
+            var href = match.Groups["href"].Value;
+            var fileName = Path.GetFileName(href);
+            if (fileName.Contains(pattern, StringComparison.OrdinalIgnoreCase) &&
+                fileName.EndsWith(requiredExt, StringComparison.OrdinalIgnoreCase))
+            {
+                return "https://github.com" + href;
+            }
+        }
+
+        return null;
     }
 
     public static bool VerifySha256(string filePath, string expectedSha256Hex)
@@ -76,6 +110,7 @@ public sealed class PortableEngineDownloader
         }
 
         // 1. Prioridad: descarga portable directa a bin/<engineId>/ (sin permisos de administrador ni winget)
+        string? portableFailureReason = null;
         if (engine.SupportsDirectPortableDownload)
         {
             try
@@ -115,7 +150,9 @@ public sealed class PortableEngineDownloader
                         {
                             installedExe = ExtractZipToEngineFolder(downloadedFile, targetEngineDir, engine.ExecutableNames);
                         }
-                        else if (fileName.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
+                        else if (fileName.EndsWith(".7z", StringComparison.OrdinalIgnoreCase) ||
+                                 (engine.Id.Equals("7zip", StringComparison.OrdinalIgnoreCase) &&
+                                  fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
                         {
                             installedExe = await Extract7zArchiveToEngineFolderAsync(
                                 downloadedFile, targetEngineDir, enginesBinDir, engine.ExecutableNames, Emit, cancellationToken).ConfigureAwait(false);
@@ -143,16 +180,23 @@ public sealed class PortableEngineDownloader
                                 log.ToString());
                         }
 
-                        Emit($"[Portable] Descarga extraída pero no se encontró el ejecutable esperado; probando respaldo winget…");
+                        portableFailureReason = "No se encontró el ejecutable esperado tras la extracción portable.";
+                        Emit($"[Portable] {portableFailureReason} Probando respaldo winget…");
                     }
                     finally
                     {
                         try { Directory.Delete(tempDir, recursive: true); } catch { }
                     }
                 }
+                else
+                {
+                    portableFailureReason = "No se pudo resolver la URL de descarga portable en GitHub.";
+                    Emit($"[Portable] {portableFailureReason}");
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                portableFailureReason = ex.Message;
                 Emit($"[Portable] Descarga directa no disponible ({ex.Message}); usando respaldo winget…");
             }
         }
@@ -172,8 +216,11 @@ public sealed class PortableEngineDownloader
         var firstErrLine = errDetail
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .FirstOrDefault() ?? $"código {wingetRes.ExitCode}";
+        var combinedReason = !string.IsNullOrWhiteSpace(portableFailureReason)
+            ? $"{portableFailureReason} (respaldo winget: {firstErrLine})"
+            : firstErrLine;
         return new EngineInstallResult(false, engine.Id, "Winget", null,
-            $"No se pudo instalar {engine.DisplayName}: {firstErrLine}", log.ToString());
+            $"No se pudo instalar {engine.DisplayName}: {combinedReason}", log.ToString());
     }
 
     public async Task<IReadOnlyList<EngineInstallResult>> InstallPackAsync(
@@ -221,7 +268,14 @@ public sealed class PortableEngineDownloader
 
     private static async Task<string?> ResolveDownloadUrlAsync(EngineDefinition engine, CancellationToken ct)
     {
-        var url = engine.DirectPortableApiOrUrl;
+        return await ResolveGitHubReleaseAssetUrlAsync(
+            engine.DirectPortableApiOrUrl,
+            engine.AssetNamePattern ?? ".zip",
+            ct).ConfigureAwait(false);
+    }
+
+    private static async Task<string?> ResolveGitHubReleaseAssetUrlAsync(string? url, string pattern, CancellationToken ct)
+    {
         if (string.IsNullOrWhiteSpace(url)) return null;
 
         if (!url.Contains("api.github.com/repos/", StringComparison.OrdinalIgnoreCase))
@@ -229,35 +283,64 @@ public sealed class PortableEngineDownloader
             return url;
         }
 
-        using var http = CreateHttpClient(TimeSpan.FromSeconds(20));
-        using var response = await http.GetAsync(url, ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode) return null;
-
-        var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        using var doc = JsonDocument.Parse(json);
-        if (!doc.RootElement.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
-        {
-            return null;
-        }
-
-        var pattern = engine.AssetNamePattern ?? ".zip";
         var requiredExt = pattern.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             ? ".exe"
             : pattern.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)
                 ? ".7z"
                 : ".zip";
 
-        foreach (var asset in assets.EnumerateArray())
+        using var http = CreateHttpClient(TimeSpan.FromSeconds(20));
+
+        // Primary: GitHub Releases API
+        try
         {
-            var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
-            if (name.Contains(pattern, StringComparison.OrdinalIgnoreCase) &&
-                name.EndsWith(requiredExt, StringComparison.OrdinalIgnoreCase))
+            using var response = await http.GetAsync(url, ct).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
             {
-                return asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+                var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var asset in assets.EnumerateArray())
+                    {
+                        var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
+                        if (name.Contains(pattern, StringComparison.OrdinalIgnoreCase) &&
+                            name.EndsWith(requiredExt, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+                        }
+                    }
+                }
             }
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Fall through to non-API GitHub web fallback (immune to 60 req/hr API rate limit)
+        }
 
-        return null;
+        // Fallback: GitHub web redirect + expanded_assets HTML (no API quota)
+        var repoMatch = GitHubApiRepoRegex.Match(url);
+        if (!repoMatch.Success) return null;
+
+        var owner = repoMatch.Groups["owner"].Value;
+        var repo = repoMatch.Groups["repo"].Value;
+
+        using var latestResp = await http.GetAsync($"https://github.com/{owner}/{repo}/releases/latest", HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        var finalUri = latestResp.RequestMessage?.RequestUri?.AbsoluteUri;
+        if (string.IsNullOrWhiteSpace(finalUri)) return null;
+
+        var tagMarker = "/releases/tag/";
+        var tagIdx = finalUri.IndexOf(tagMarker, StringComparison.OrdinalIgnoreCase);
+        if (tagIdx < 0) return null;
+
+        var tag = finalUri[(tagIdx + tagMarker.Length)..].Trim('/');
+        if (string.IsNullOrWhiteSpace(tag)) return null;
+
+        using var assetsResp = await http.GetAsync($"https://github.com/{owner}/{repo}/releases/expanded_assets/{Uri.EscapeDataString(tag)}", ct).ConfigureAwait(false);
+        if (!assetsResp.IsSuccessStatusCode) return null;
+
+        var html = await assetsResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        return ParseAssetUrlFromExpandedAssetsHtml(html, pattern, requiredExt);
     }
 
     private async Task<string?> Extract7zArchiveToEngineFolderAsync(
@@ -268,26 +351,45 @@ public sealed class PortableEngineDownloader
         Action<string> emit,
         CancellationToken ct)
     {
-        var extractor = await Ensure7zExtractorAsync(enginesBinDir, requireNsisSupport: false, emit, ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(extractor))
-        {
-            emit("[Portable] No se pudo obtener 7zr/7za para descomprimir el archivo .7z.");
-            return null;
-        }
-
-        // If extractor itself lives inside targetEngineDir (e.g. upgrading 7zr.exe -> 7za.exe), copy to temp first!
-        string? tempExtractorDir = null;
-        if (extractor.StartsWith(targetEngineDir, StringComparison.OrdinalIgnoreCase))
-        {
-            tempExtractorDir = Path.Combine(Path.GetTempPath(), "recast_extcopy_" + Guid.NewGuid().ToString("N")[..8]);
-            Directory.CreateDirectory(tempExtractorDir);
-            var copiedExe = Path.Combine(tempExtractorDir, Path.GetFileName(extractor));
-            File.Copy(extractor, copiedExe, overwrite: true);
-            extractor = copiedExe;
-        }
+        var tempExtractorDir = Path.Combine(Path.GetTempPath(), "recast_extcopy_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempExtractorDir);
 
         try
         {
+            string? extractor = null;
+            var status = await _discovery.ProbeByIdAsync("7zip", ct).ConfigureAwait(false);
+            if (status is { IsInstalled: true, ResolvedPath: not null } && File.Exists(status.ResolvedPath))
+            {
+                // Copy extractor (and 7z.dll if present) to temp if it lives inside targetEngineDir
+                if (status.ResolvedPath.StartsWith(targetEngineDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    var srcDir = Path.GetDirectoryName(status.ResolvedPath)!;
+                    var copiedExe = Path.Combine(tempExtractorDir, Path.GetFileName(status.ResolvedPath));
+                    File.Copy(status.ResolvedPath, copiedExe, overwrite: true);
+                    var dllPath = Path.Combine(srcDir, "7z.dll");
+                    if (File.Exists(dllPath))
+                    {
+                        File.Copy(dllPath, Path.Combine(tempExtractorDir, "7z.dll"), overwrite: true);
+                    }
+
+                    extractor = copiedExe;
+                }
+                else
+                {
+                    extractor = status.ResolvedPath;
+                }
+            }
+            else
+            {
+                extractor = await DownloadBootstrap7zrAsync(tempExtractorDir, emit, ct).ConfigureAwait(false);
+            }
+
+            if (string.IsNullOrWhiteSpace(extractor))
+            {
+                emit("[Portable] No se pudo obtener 7zr/7z para descomprimir el archivo.");
+                return null;
+            }
+
             if (Directory.Exists(targetEngineDir))
             {
                 try { Directory.Delete(targetEngineDir, recursive: true); } catch { }
@@ -309,10 +411,7 @@ public sealed class PortableEngineDownloader
         }
         finally
         {
-            if (tempExtractorDir is not null)
-            {
-                try { Directory.Delete(tempExtractorDir, recursive: true); } catch { }
-            }
+            try { if (Directory.Exists(tempExtractorDir)) Directory.Delete(tempExtractorDir, recursive: true); } catch { }
         }
     }
 
@@ -324,8 +423,9 @@ public sealed class PortableEngineDownloader
         Action<string> emit,
         CancellationToken ct)
     {
-        // 1. Prefer 100% portable NSIS extraction via 7za.exe/7z.exe (zero UAC, zero admin, zero GUI!)
-        var extractor = await Ensure7zExtractorAsync(enginesBinDir, requireNsisSupport: true, emit, ct).ConfigureAwait(false);
+        // 1. Prefer 100% portable NSIS extraction via FULL 7z.exe + 7z.dll (zero UAC, zero admin, zero GUI!)
+        // NOTE: standalone 7za.exe / 7zr.exe do NOT support NSIS installers; 7z.exe + 7z.dll is mandatory.
+        var extractor = await EnsureFull7zWithDllAsync(enginesBinDir, emit, ct).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(extractor))
         {
             if (Directory.Exists(targetEngineDir))
@@ -334,7 +434,7 @@ public sealed class PortableEngineDownloader
             }
 
             Directory.CreateDirectory(targetEngineDir);
-            emit($"[Portable] Extrayendo Ghostscript sin admin mediante {Path.GetFileName(extractor)}…");
+            emit($"[Portable] Extrayendo Ghostscript sin admin mediante {Path.GetFileName(extractor)} (+7z.dll)…");
             var extract = await _runner.RunAsync(
                 new ProcessRunRequest(extractor, ["x", gsInstallerExePath, $"-o{targetEngineDir}", "-y"]),
                 emit,
@@ -347,6 +447,10 @@ public sealed class PortableEngineDownloader
             }
 
             emit($"[Portable] Extracción NSIS no encontró gswin64c.exe (exit={extract.ExitCode}).");
+        }
+        else
+        {
+            emit("[Portable] No se pudo preparar 7z.exe + 7z.dll para extraer el instalador NSIS de Ghostscript.");
         }
 
         // 2. Fallback: silent NSIS install to a no-space temp dir, then copy into bin/ghostscript
@@ -374,6 +478,10 @@ public sealed class PortableEngineDownloader
 
             emit($"[Portable] Instalador silencioso Ghostscript no generó gswin64c.exe (exit={run.ExitCode}).");
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            emit($"[Portable] El instalador silencioso de Ghostscript falló ({ex.Message}).");
+        }
         finally
         {
             try { if (Directory.Exists(tempInstallDir)) Directory.Delete(tempInstallDir, recursive: true); } catch { }
@@ -382,62 +490,106 @@ public sealed class PortableEngineDownloader
         return null;
     }
 
-    private async Task<string?> Ensure7zExtractorAsync(
+    private async Task<string?> EnsureFull7zWithDllAsync(
         string enginesBinDir,
-        bool requireNsisSupport,
         Action<string> emit,
         CancellationToken ct)
     {
-        // Check if full 7z.exe or 7za.exe is already installed
-        var status = await _discovery.ProbeByIdAsync("7zip", ct).ConfigureAwait(false);
-        if (status is { IsInstalled: true, ResolvedPath: not null })
+        // 1. Check bin/7zip/7z.exe + 7z.dll first
+        var local7zExe = Path.Combine(enginesBinDir, "7zip", "7z.exe");
+        if (HasFull7zWithDll(local7zExe))
         {
-            var exeName = Path.GetFileName(status.ResolvedPath);
-            if (!requireNsisSupport || !exeName.Equals("7zr.exe", StringComparison.OrdinalIgnoreCase))
-            {
-                return status.ResolvedPath;
-            }
+            return local7zExe;
         }
 
-        // Download lightweight 7zr.exe into temp to extract 7z*-extra.7z (which contains x64\7za.exe supporting NSIS + ZIP + TAR + GZ + BZ2)
+        // 2. Check system-installed 7z.exe + 7z.dll (never accept 7za.exe or 7zr.exe for NSIS!)
+        var status = await _discovery.ProbeByIdAsync("7zip", ct).ConfigureAwait(false);
+        if (status is { IsInstalled: true, ResolvedPath: not null } && HasFull7zWithDll(status.ResolvedPath))
+        {
+            return status.ResolvedPath;
+        }
+
+        // 3. Bootstrap full 7z.exe + 7z.dll portably into bin/7zip/ via 7zr.exe + 7z*-x64.exe (zero admin!)
         var tempBoot = Path.Combine(Path.GetTempPath(), "recast_7zboot_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(tempBoot);
         try
         {
-            var sevenZrPath = Path.Combine(tempBoot, "7zr.exe");
-            emit("[Portable] Descargando extractor auxiliar 7zr.exe…");
-            await DownloadFileWithProgressAsync("https://www.7-zip.org/a/7zr.exe", sevenZrPath, _ => { }, ct).ConfigureAwait(false);
+            var sevenZrPath = await DownloadBootstrap7zrAsync(tempBoot, emit, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(sevenZrPath)) return null;
 
-            if (!requireNsisSupport)
+            var sfxUrl = await ResolveGitHubReleaseAssetUrlAsync(
+                "https://api.github.com/repos/ip7z/7zip/releases/latest",
+                "-x64.exe",
+                ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(sfxUrl))
             {
-                return sevenZrPath;
+                emit("[Portable] No se pudo resolver el paquete 7z*-x64.exe para extraer NSIS.");
+                return null;
             }
 
-            var sevenZipDef = EngineCatalog.All.First(e => e.Id == "7zip");
-            var extraUrl = await ResolveDownloadUrlAsync(sevenZipDef, ct).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(extraUrl)) return null;
-
-            var extra7z = Path.Combine(tempBoot, "7z-extra.7z");
-            await DownloadFileWithProgressAsync(extraUrl, extra7z, _ => { }, ct).ConfigureAwait(false);
+            var sfxPath = Path.Combine(tempBoot, "7z-x64.exe");
+            emit("[Portable] Descargando 7-Zip completo (7z.exe + 7z.dll) para extracción NSIS sin admin…");
+            await DownloadFileWithProgressAsync(sfxUrl, sfxPath, _ => { }, ct).ConfigureAwait(false);
 
             var target7zDir = Path.Combine(enginesBinDir, "7zip");
+            if (Directory.Exists(target7zDir))
+            {
+                try { Directory.Delete(target7zDir, recursive: true); } catch { }
+            }
+
             Directory.CreateDirectory(target7zDir);
             var res = await _runner.RunAsync(
-                new ProcessRunRequest(sevenZrPath, ["x", extra7z, $"-o{target7zDir}", "-y"]),
+                new ProcessRunRequest(sevenZrPath, ["x", sfxPath, $"-o{target7zDir}", "-y"]),
                 emit,
                 ct).ConfigureAwait(false);
 
             if (res.IsSuccess)
             {
-                return FindPreferredExecutable(target7zDir, ["7z.exe", "7za.exe"]);
+                var installed = FindPreferredExecutable(target7zDir, ["7z.exe"]);
+                if (HasFull7zWithDll(installed))
+                {
+                    return installed;
+                }
+            }
+
+            emit($"[Portable] No se pudo extraer 7z.exe + 7z.dll (exit={res.ExitCode}).");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            emit($"[Portable] Error preparando 7z.exe + 7z.dll: {ex.Message}");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempBoot)) Directory.Delete(tempBoot, recursive: true); } catch { }
+        }
+
+        return null;
+    }
+
+    private static async Task<string?> DownloadBootstrap7zrAsync(string tempDir, Action<string> emit, CancellationToken ct)
+    {
+        var sevenZrPath = Path.Combine(tempDir, "7zr.exe");
+        emit("[Portable] Descargando extractor auxiliar 7zr.exe…");
+
+        try
+        {
+            var ghUrl = await ResolveGitHubReleaseAssetUrlAsync(
+                "https://api.github.com/repos/ip7z/7zip/releases/latest",
+                "7zr.exe",
+                ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(ghUrl))
+            {
+                await DownloadFileWithProgressAsync(ghUrl, sevenZrPath, _ => { }, ct).ConfigureAwait(false);
+                if (File.Exists(sevenZrPath) && new FileInfo(sevenZrPath).Length > 0) return sevenZrPath;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            emit($"[Portable] Error preparando extractor 7za: {ex.Message}");
+            emit($"[Portable] Respaldo 7-zip.org para 7zr.exe ({ex.Message})…");
         }
 
-        return null;
+        await DownloadFileWithProgressAsync("https://www.7-zip.org/a/7zr.exe", sevenZrPath, _ => { }, ct).ConfigureAwait(false);
+        return File.Exists(sevenZrPath) && new FileInfo(sevenZrPath).Length > 0 ? sevenZrPath : null;
     }
 
     private static string? FindPreferredExecutable(string rootDir, IReadOnlyList<string> executableNames)
