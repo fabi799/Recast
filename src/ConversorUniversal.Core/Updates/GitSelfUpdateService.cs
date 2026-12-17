@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -22,7 +23,8 @@ public sealed record UpdateCheckResult(
     string? DownloadAssetUrl = null,
     string? ResolvedRepoPath = null,
     string? ResolvedRemoteUrl = null,
-    bool HasUncommittedChanges = false);
+    bool HasUncommittedChanges = false,
+    string? ChecksumsAssetUrl = null);
 
 public sealed record UpdateApplyResult(
     bool Success,
@@ -328,6 +330,7 @@ public sealed class GitSelfUpdateService
                 var notes = root.TryGetProperty("body", out var bodyProp) ? bodyProp.GetString() ?? string.Empty : string.Empty;
 
                 string? assetUrl = null;
+                string? checksumsUrl = null;
                 if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
                 {
                     var assetsList = assetsProp.EnumerateArray()
@@ -336,6 +339,9 @@ public sealed class GitSelfUpdateService
                             Url: a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null))
                         .Where(a => !string.IsNullOrWhiteSpace(a.Url))
                         .ToList();
+
+                    checksumsUrl = assetsList.FirstOrDefault(a =>
+                        a.Name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)).Url;
 
                     if (_runtimeEnv.Mode == AppExecutionMode.Installed)
                     {
@@ -377,7 +383,8 @@ public sealed class GitSelfUpdateService
                     ExecutedCommand: $"GET {apiUrl}",
                     TechnicalLog: $"Release remoto: {tag}\nAsset: {assetUrl ?? "(ninguno)"}",
                     DownloadAssetUrl: assetUrl,
-                    ResolvedRemoteUrl: settings.RepositoryUrl);
+                    ResolvedRemoteUrl: settings.RepositoryUrl,
+                    ChecksumsAssetUrl: checksumsUrl);
             }
             catch (Exception ex)
             {
@@ -492,6 +499,23 @@ public sealed class GitSelfUpdateService
                 await using (var fs = File.Create(downloadPath))
                 {
                     await stream.CopyToAsync(fs, cancellationToken).ConfigureAwait(false);
+                }
+
+                // Verificar integridad SHA-256 contra SHA256SUMS.txt del release si está disponible
+                if (!string.IsNullOrWhiteSpace(check.ChecksumsAssetUrl))
+                {
+                    Emit("Verificando integridad SHA-256 contra SHA256SUMS.txt...");
+                    var sumsContent = await http.GetStringAsync(check.ChecksumsAssetUrl, cancellationToken).ConfigureAwait(false);
+                    if (!VerifyFileAgainstSha256Sums(downloadPath, sumsContent))
+                    {
+                        try { File.Delete(downloadPath); } catch { }
+                        return new UpdateApplyResult(
+                            false, false,
+                            $"Verificación SHA-256 fallida para '{fileName}'. Actualización abortada por seguridad.",
+                            log.ToString());
+                    }
+
+                    Emit($"Integridad SHA-256 verificada para '{fileName}'.");
                 }
 
                 if (_runtimeEnv.Mode == AppExecutionMode.Installed &&
@@ -716,6 +740,43 @@ if (Test-Path $exe) {
         startInfo.ArgumentList.Add(scriptPath);
 
         Process.Start(startInfo);
+    }
+
+    public static string? ParseSha256SumsForFile(string sha256SumsContent, string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(sha256SumsContent) || string.IsNullOrWhiteSpace(fileName))
+        {
+            return null;
+        }
+
+        var targetName = Path.GetFileName(fileName);
+        foreach (var rawLine in sha256SumsContent.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (rawLine.StartsWith('#')) continue;
+            var parts = rawLine.Split([' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2) continue;
+
+            var hash = parts[0].Trim();
+            var entryFile = parts[1].Trim().TrimStart('*');
+            if (hash.Length == 64 &&
+                Path.GetFileName(entryFile).Equals(targetName, StringComparison.OrdinalIgnoreCase))
+            {
+                return hash.ToLowerInvariant();
+            }
+        }
+
+        return null;
+    }
+
+    public static bool VerifyFileAgainstSha256Sums(string filePath, string sha256SumsContent)
+    {
+        if (!File.Exists(filePath)) return false;
+        var expected = ParseSha256SumsForFile(sha256SumsContent, Path.GetFileName(filePath));
+        if (string.IsNullOrWhiteSpace(expected)) return false;
+
+        using var fs = File.OpenRead(filePath);
+        var actual = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
+        return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void RecreateDirectory(string path)

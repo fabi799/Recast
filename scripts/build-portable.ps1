@@ -59,6 +59,18 @@ Recast da prioridad a esta carpeta bin/ y en modo portable guarda todos sus dato
         if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
         Write-Host "=== Empaquetando ZIP portable: $zipPath ==="
         Compress-Archive -Path (Join-Path $outDir "*") -DestinationPath $zipPath -Force
+
+        # Generar o actualizar dist/SHA256SUMS.txt compatible con GitSelfUpdateService
+        $sumsPath = Join-Path $root "dist\SHA256SUMS.txt"
+        $zipFileName = [System.IO.Path]::GetFileName($zipPath)
+        $hashHex = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $existingLines = @()
+        if (Test-Path $sumsPath) {
+            $existingLines = Get-Content -Path $sumsPath | Where-Object { $_ -and ($_ -notmatch "\s+\*?$([regex]::Escape($zipFileName))$") }
+        }
+        $allLines = @($existingLines) + "$hashHex  $zipFileName"
+        Set-Content -Path $sumsPath -Value $allLines -Encoding ASCII
+        Write-Host "=== SHA256SUMS.txt actualizado: $hashHex  $zipFileName ==="
     }
 
     Write-Host "Build portable completado en: $outDir"

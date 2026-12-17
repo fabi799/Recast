@@ -107,7 +107,22 @@ Filename: "{app}\Recast.exe"; Description: "Abrir Recast al finalizar"; Flags: n
     if ($null -ne $iscc) {
         Write-Host "=== Compilando Setup.exe con Inno Setup ==="
         & $iscc.FullName $issPath
-        exit $LASTEXITCODE
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+        $setupExe = Join-Path $installerDir "Recast-Setup-$version.exe"
+        if (Test-Path $setupExe) {
+            $sumsPath = Join-Path $root "dist\SHA256SUMS.txt"
+            $setupName = [System.IO.Path]::GetFileName($setupExe)
+            $hashHex = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+            $existingLines = @()
+            if (Test-Path $sumsPath) {
+                $existingLines = Get-Content -Path $sumsPath | Where-Object { $_ -and ($_ -notmatch "\s+\*?$([regex]::Escape($setupName))$") }
+            }
+            $allLines = @($existingLines) + "$hashHex  $setupName"
+            Set-Content -Path $sumsPath -Value $allLines -Encoding ASCII
+            Write-Host "=== SHA256SUMS.txt actualizado: $hashHex  $setupName ==="
+        }
+        exit 0
     } else {
         Write-Host "Script Inno Setup generado en: $issPath"
         Write-Host "Staging autocontenido listo en: $stagingDir"

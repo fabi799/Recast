@@ -215,6 +215,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public EnginesViewModel EnginesVm { get; }
     public UpdatesViewModel UpdatesVm { get; }
     public PdfSuiteViewModel PdfSuiteVm { get; }
+    public WorkflowsViewModel WorkflowsVm { get; }
 
     public event EventHandler<string>? RequestOpenFileLocation;
 
@@ -243,10 +244,33 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             appendLog: AppendLog,
             openFileLocation: path => RequestOpenFileLocation?.Invoke(this, path));
 
+        WorkflowsVm = new WorkflowsViewModel(
+            _runtimeEnv,
+            _engineDiscovery,
+            _outputResolver,
+            _formatDetector,
+            _conversionRouter,
+            _settings,
+            SaveSettings,
+            getRouting: BuildCurrentRoutingOptions,
+            getBatchFolder: () => BatchCustomOutputFolder,
+            getDefaultInputFolder: () => DefaultInputFolder,
+            installEngineById: async engineId =>
+            {
+                var item = EnginesVm.Engines.FirstOrDefault(e => e.Id.Equals(engineId, StringComparison.OrdinalIgnoreCase));
+                if (item is not null)
+                {
+                    await EnginesVm.InstallEngineCommand.ExecuteAsync(item);
+                }
+            },
+            appendLog: AppendLog,
+            openFileLocation: path => RequestOpenFileLocation?.Invoke(this, path));
+
         EnginesVm.ScanCompleted += (_, _) =>
         {
             RefreshEngineBadges();
             PdfSuiteVm.RefreshEngineReadiness(EnginesVm.IsEngineInstalled);
+            _ = WorkflowsVm.ValidateCurrentAsync();
             if (!_settings.OnboardingCompleted && EnginesVm.HasMissingEssentialEngines)
             {
                 ShowOnboarding = true;
@@ -775,6 +799,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void OnWatchFolderFileDetected(object? sender, string fullPath)
     {
+        if (!string.IsNullOrWhiteSpace(_settings.WatchFolderWorkflowId))
+        {
+            var wfId = _settings.WatchFolderWorkflowId;
+            _ = WorkflowsVm.RunWorkflowOnFilesAsync(wfId, [fullPath]);
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             if (TryAddSingleFile(fullPath))
@@ -894,6 +925,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _watchFolderService.Dispose();
         _queueManager.Dispose();
         PdfSuiteVm.Dispose();
+        WorkflowsVm.Dispose();
         ProcessRunner.KillAllActiveProcesses();
     }
 }

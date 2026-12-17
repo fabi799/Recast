@@ -48,6 +48,8 @@ public sealed class AppSettings
 
     public bool WatchFolderEnabled { get; set; } = false;
 
+    public string? WatchFolderWorkflowId { get; set; } = null;
+
     public string DefaultOutputFolder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         "ConversorUniversal",

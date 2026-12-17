@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** Auditoría integral (`v0.6.1`) completada y publicada en GitHub — Detenida para revisión del usuario antes de Fase 6 (`v1.0.0`)  
+**Fase actual:** Fase 6 (`v0.9.0-rc1`) completada y publicada en GitHub — Release Candidate lista para pruebas manuales finales antes de `v1.0.0`  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 96/96 pruebas xUnit aprobadas, 0 advertencias/errores, `Recast.exe` v0.6.1 verificado con smoke test. Ver `AUDIT_REPORT.md`.
+**Estado:** 103/103 pruebas xUnit aprobadas, 0 advertencias/errores, ZIP portable autocontenido + `SHA256SUMS.txt` generados y `Recast.exe` v0.9.0-rc1 verificado con smoke test.
 
 ---
 
@@ -49,11 +49,19 @@
   - **Estabilidad, Unicode y rendimiento:** corrección de `PdfCheckBoxField` sin `/AP` y check vectorial (sin tofu `□`) en `PdfEditService`; LCS optimizado con recorte prefijo/sufijo $O(N)$ y tope 1 MB en `PdfCompareService` (120 páginas en <100 ms); cierre de fugas temporales en `ArchiveConverter` (`intermediateTar`) y firmas dibujadas en `PdfSuiteView`.
   - **Procesos, Watch Folder y rutas hostiles:** `ProcessRunner.KillAllActiveProcesses()` en cierre de app; `WatchFolderService.WaitUntilFileStableAsync` con `FileShare.Read` + estabilidad de tamaño; `WindowsPathHelper.ToCliSafePath` probado con `[test] (copia) áñ.pdf`.
   - **Mantenibilidad y UI:** versión centralizada en `Directory.Build.props` + `AppVersionInfo` (leída también por `build-portable.ps1` y `build-setup.ps1`); `ScrollViewer` en todos los paneles de `PdfSuiteView.axaml` para DPI 125 % / 150 %.
+- **Fase 6 (`v0.9.0-rc1`) — Flujos de trabajo (Workflows encadenados), `SHA256SUMS.txt` y `README.md`:**
+  - **Motor de Flujos (`Core/Workflows/`):** recetas JSON en `%AppData%\Recast\workflows\` (Instalado) o `data/workflows/` (Portable) con importación/exportación `.json`; encadenamiento mixto (Convertidor Universal + Suite PDF); `WorkflowValidator` con comprobación previa de compatibilidad entre pasos y motores faltantes; `WorkflowEngine` con carpeta temporal aislada borrada garantizadamente en `finally`, progreso paso a paso (`Paso X/Y`), `CancellationToken`, y **regla estricta de cero contraseñas en JSON** (saneamiento en `WorkflowStore.SanitizeForPersistence`, credenciales solo en memoria).
+  - **4 plantillas integradas:** *Entrega profesional PDF*, *Documento confidencial*, *Digitalización buscable* y *Archivado oficial PDF/A*.
+  - **UI `WorkflowsView` multi-tema:** constructor visual en 2 columnas (`ScrollViewer` DPI 125 % / 150 %, 0 HEX hardcodeados verificados por xUnit), *drag & drop*, instalación de motores faltantes en 1 clic y asignación opt-in al **Watch Folder** (`AppSettings.WatchFolderWorkflowId`, desactivada por defecto).
+  - **Empaquetado, Checksums y Auto-Updater:** `scripts/build-portable.ps1` y `scripts/build-setup.ps1` generan `dist/SHA256SUMS.txt`; `GitSelfUpdateService` verifica descargas contra `SHA256SUMS.txt` y está validado por tests para preservar siempre `workflows/`, `config/` y `bin/` en actualización y rollback.
+  - **`README.md` final en español:** guía de usuario sin admin (`Setup.exe` + ZIP Portable), verificación `Get-FileHash`, nota honesta sobre Windows SmartScreen, tabla de formatos/motores y compilación local.
 
 ---
 
 ## 2. Qué queda pendiente
-- **Fase 6 (`v1.0.0`) — Flujos de trabajo (Workflows) y entrega final:** constructor/ejecutor de recetas encadenadas y empaquetado final autocontenido.
+- **Validación manual en entorno Windows limpio para promover `v0.9.0-rc1` → `v1.0.0`:**
+  - Compilar y probar `Recast-Setup-*.exe` con Inno Setup 6 en un Windows 10/11 recién formateado sin `.NET 10 Runtime`.
+  - Validar firma PKCS#7 en Adobe Acrobat Reader / Edge, cifrado AES-256 con binario real de `QPDF 11+`, censura 300 DPI con binario real de `Poppler` y revisión visual a DPI 125 % / 150 % (lista completa en `AUDIT_REPORT.md`).
 
 ---
 
@@ -78,3 +86,4 @@
 | `v0.5.0` | `main` | **Fase 4 completa + blindaje Fase 3:** OCR portable `--tessdata-dir` + descarga idiomas, limpieza miniaturas, Imágenes/Office/Edge HTML a PDF, PDF a JPG/PNG (render + extraer incrustadas), PDF a DOCX/PPTX (`--infilter`), PDF a XLSX/Markdown nativo (`PdfPig` + `OpenXml`), PDF/A-2b (`Ghostscript`), 75/75 tests xUnit y `Recast.exe` v0.5.0 verificado. | `git checkout v0.5.0`<br>`git switch -c recuperacion-v0.5.0 v0.5.0`<br>`git checkout dev; git reset --hard v0.5.0` |
 | `v0.6.0` | `main` | **Fase 5 completa (Editar, Seguridad y Comparador):** enmascaramiento de secretos en `ProcessRunner`, Editar PDF nativo (Rotar, Numerar, Marca de agua texto/imagen, Recortar `/CropBox` con `/Rotate`, AcroForm + flatten, Editor básico), Seguridad (QPDF AES-256 + `--password-file`, censura permanente real verificada con `PdfPig`, firma visual + PKCS#7 `/ByteRange`), Comparador textual/visual, 86/86 tests xUnit (0 advertencias) y `Recast.exe` v0.6.0 verificado. | `git checkout v0.6.0`<br>`git switch -c recuperacion-v0.6.0 v0.6.0`<br>`git checkout dev; git reset --hard v0.6.0` |
 | `v0.6.1` | `main` | **Auditoría integral de seguridad y estabilidad (`AUDIT_REPORT.md`):** `@argsfile` con ACL + borrado seguro en QPDF, redacción sin degradación silenciosa + saneo de metadatos/XMP/marcadores/anotaciones, validador XREF+`/ByteRange`+PKCS#7, fix `ApplyVisualSignatureAsync` y `PdfCheckBoxField`, LCS 120 pág. (<100 ms), `WatchFolder` con bloqueo `FileShare.Read` + estabilidad de tamaño, `KillAllActiveProcesses`, `Directory.Build.props` SSOT, `ScrollViewer` DPI 125%/150%, 96/96 tests xUnit (0 advertencias) y `Recast.exe` v0.6.1 verificado. | `git checkout v0.6.1`<br>`git switch -c recuperacion-v0.6.1 v0.6.1`<br>`git checkout dev; git reset --hard v0.6.1` |
+| `v0.9.0-rc1` | `main` | **Fase 6 completa (Release Candidate):** Motor de **Flujos encadenados** (`Core/Workflows`), 4 plantillas integradas, cero contraseñas en JSON, UI `WorkflowsView` multi-tema (0 HEX hardcodeados) + asignación opt-in a Watch Folder, `SHA256SUMS.txt` automático en scripts + verificación en `GitSelfUpdateService`, `README.md` final en español, **103/103 tests xUnit** (0 advertencias) y paquete portable autocontenido + smoke test verificados. | `git checkout v0.9.0-rc1`<br>`git switch -c recuperacion-v0.9.0-rc1 v0.9.0-rc1`<br>`git checkout dev; git reset --hard v0.9.0-rc1` |

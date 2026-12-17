@@ -487,48 +487,10 @@
           <views:PdfSuiteView DataContext="{Binding PdfSuiteVm}" />
         </Panel>
 
-        <!-- ==================== 3. FLUJOS ==================== -->
-        <Grid IsVisible="{Binding IsWorkflowsSection}" RowDefinitions="Auto,*" RowSpacing="16">
-          <StackPanel Grid.Row="0" Spacing="2">
-            <TextBlock Classes="section-title" Text="Flujos de trabajo" />
-            <TextBlock Classes="muted" FontSize="12" Text="Automatiza varios pasos seguidos en una sola receta reutilizable (Fase 6)." />
-          </StackPanel>
-
-          <Border Grid.Row="1" Classes="panel" Padding="24" VerticalAlignment="Top" MaxWidth="760" HorizontalAlignment="Left">
-            <StackPanel Spacing="14">
-              <TextBlock Classes="eyebrow" Text="EJEMPLO DE RECETA" />
-              <WrapPanel Orientation="Horizontal">
-                <Border Classes="elevated" Padding="12,8" Margin="0,0,8,8">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PathIcon Data="{StaticResource IconMerge}" Width="14" Height="14" Foreground="{DynamicResource BrushAccentAmber}" />
-                    <TextBlock Text="Unir PDFs" />
-                  </StackPanel>
-                </Border>
-                <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="{DynamicResource BrushTextSecondary}" />
-                <Border Classes="elevated" Padding="12,8" Margin="0,0,8,8">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PathIcon Data="{StaticResource IconCompress}" Width="14" Height="14" Foreground="{DynamicResource BrushAccentAmber}" />
-                    <TextBlock Text="Comprimir" />
-                  </StackPanel>
-                </Border>
-                <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="{DynamicResource BrushTextSecondary}" />
-                <Border Classes="elevated" Padding="12,8" Margin="0,0,8,8">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" Foreground="{DynamicResource BrushAccentAmber}" />
-                    <TextBlock Text="Numerar" />
-                  </StackPanel>
-                </Border>
-                <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,8,8" Foreground="{DynamicResource BrushTextSecondary}" />
-                <Border Classes="elevated" Padding="12,8" Margin="0,0,8,8">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PathIcon Data="{StaticResource IconShield}" Width="14" Height="14" Foreground="{DynamicResource BrushAccentAmber}" />
-                    <TextBlock Text="Proteger AES-256" />
-                  </StackPanel>
-                </Border>
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-        </Grid>
+        <!-- ==================== 3. FLUJOS DE TRABAJO ==================== -->
+        <Panel IsVisible="{Binding IsWorkflowsSection}">
+          <views:WorkflowsView DataContext="{Binding WorkflowsVm}" />
+        </Panel>
 
         <!-- ==================== 4. MOTORES LOCALES ==================== -->
         <Panel IsVisible="{Binding IsEnginesSection}">
