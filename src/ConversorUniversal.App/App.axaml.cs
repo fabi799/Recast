@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using ConversorUniversal.App.Themes;
 using ConversorUniversal.App.ViewModels;
 using ConversorUniversal.App.Views;
 
@@ -18,6 +19,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var mainViewModel = new MainWindowViewModel();
+            ThemeManager.ApplyTheme(mainViewModel.SelectedThemeId);
             var mainWindow = new MainWindow
             {
                 DataContext = mainViewModel

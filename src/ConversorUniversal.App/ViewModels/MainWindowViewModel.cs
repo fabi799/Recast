@@ -6,12 +6,14 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ConversorUniversal.App.Themes;
 using ConversorUniversal.Core.Converters;
 using ConversorUniversal.Core.Detection;
 using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Paths;
 using ConversorUniversal.Core.Queue;
 using ConversorUniversal.Core.Settings;
+using ConversorUniversal.Core.Themes;
 using ConversorUniversal.Core.Updates;
 
 namespace ConversorUniversal.App.ViewModels;
@@ -76,6 +78,27 @@ public sealed partial class PdfCategoryFilterViewModel : ViewModelBase
     }
 }
 
+public sealed partial class ThemeOptionViewModel : ViewModelBase
+{
+    public AppThemeDefinition Definition { get; }
+    public string Id => Definition.Id;
+    public string DisplayName => Definition.DisplayName;
+    public string Inspiration => Definition.Inspiration;
+    public string ModeLabel => Definition.ModeLabel;
+    public string BgCanvas => Definition.BgCanvas;
+    public string BgSurface => Definition.BgSurface;
+    public string Accent => Definition.Accent;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public ThemeOptionViewModel(AppThemeDefinition definition, bool isSelected)
+    {
+        Definition = definition;
+        _isSelected = isSelected;
+    }
+}
+
 public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
     private readonly AppRuntimeEnvironment _runtimeEnv;
@@ -90,8 +113,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly ConversionQueueManager _queueManager;
     private readonly List<PdfToolItemViewModel> _allPdfTools = [];
 
-    public string AppVersion => "v0.3.1";
+    public string AppVersion => "v0.3.2";
     public string ExecutionModeBadge => _runtimeEnv.IsPortable ? "Portable" : "Instalado";
+
+    [ObservableProperty]
+    private string _selectedThemeId = ThemeCatalog.DefaultThemeId;
+
+    [ObservableProperty]
+    private string _selectedThemeName = "Estudio Grafito";
 
     [ObservableProperty]
     private bool _showOnboarding;
@@ -181,6 +210,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<string> ActivityLogs { get; } = [];
     public ObservableCollection<PdfCategoryFilterViewModel> PdfCategories { get; } = [];
     public ObservableCollection<PdfToolItemViewModel> FilteredPdfTools { get; } = [];
+    public ObservableCollection<ThemeOptionViewModel> AvailableThemes { get; } = [];
 
     public EnginesViewModel EnginesVm { get; }
     public UpdatesViewModel UpdatesVm { get; }
@@ -230,6 +260,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         };
 
         LoadSettingsIntoProperties();
+        PopulateThemes();
         PopulatePdfCatalog();
 
         _watchFolderService.FileDetected += OnWatchFolderFileDetected;
@@ -257,6 +288,39 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         SelectedOutputModeIndex = (int)_settings.OutputMode;
         SelectedSubfolderModeIndex = (int)_settings.SubfolderStrategy;
         SelectedCollisionPolicyIndex = (int)_settings.CollisionPolicy;
+    }
+
+    private void PopulateThemes()
+    {
+        var active = ThemeCatalog.GetById(_settings.ThemeId);
+        SelectedThemeId = active.Id;
+        SelectedThemeName = active.DisplayName;
+
+        AvailableThemes.Clear();
+        foreach (var theme in ThemeCatalog.All)
+        {
+            AvailableThemes.Add(new ThemeOptionViewModel(theme, theme.Id == active.Id));
+        }
+    }
+
+    [RelayCommand]
+    private void SelectTheme(ThemeOptionViewModel? option)
+    {
+        if (option is null) return;
+
+        ThemeManager.ApplyTheme(option.Id);
+        SelectedThemeId = option.Id;
+        SelectedThemeName = option.DisplayName;
+        _settings.ThemeId = option.Id;
+        SaveSettings();
+
+        foreach (var item in AvailableThemes)
+        {
+            item.IsSelected = ReferenceEquals(item, option);
+        }
+
+        StatusBarMessage = $"Tema aplicado: {option.DisplayName} ({option.ModeLabel})";
+        AppendLog($"[Tema] Cambiado a '{option.DisplayName}' ({option.Inspiration}).");
     }
 
     private void PopulatePdfCatalog()

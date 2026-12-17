@@ -1,3 +1,5 @@
+using ConversorUniversal.Core.Themes;
+
 namespace ConversorUniversal.Core.Settings;
 
 public enum OutputDestinationMode
@@ -60,6 +62,8 @@ public sealed class AppSettings
     public int MaxConcurrency { get; set; } = Math.Max(2, Environment.ProcessorCount / 2);
 
     public bool OnboardingCompleted { get; set; } = false;
+
+    public string ThemeId { get; set; } = ThemeCatalog.DefaultThemeId;
 
     public GitUpdateSettings GitUpdate { get; set; } = new();
 }

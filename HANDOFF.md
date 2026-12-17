@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** Fase 2 + Portabilidad total (`v0.3.1`) completada y publicada en GitHub — Lista para iniciar Fase 3 (`v0.4.0`)  
+**Fase actual:** Fase 2 + Portabilidad total + 9 Temas (`v0.3.2`) completada y publicada en GitHub — Lista para iniciar Fase 3 (`v0.4.0`)  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 49/49 pruebas xUnit aprobadas, 0 advertencias/errores, `Recast.exe` autocontenido (`--self-contained true`), `.zip` portable (`41.21 MB`) y staging `Setup.exe` verificados.
+**Estado:** 52/52 pruebas xUnit aprobadas (incluyendo verificación matemática de contraste WCAG AA >= 4.5:1 en los 9 temas), 0 advertencias/errores, `Recast.exe` verificado.
 
 ---
 
@@ -20,7 +20,9 @@
   - **Scripts de entrega autocontenidos (`--self-contained true` `win-x64`):**
     - `scripts/build-portable.ps1`: genera `dist/portable/` con `portable.mode` + `dist/Recast-Portable-0.3.1-win-x64.zip` (`41.21 MB`), con soporte `-IncludeEngines` para paquetes 100 % offline.
     - `scripts/build-setup.ps1`: genera staging autocontenido sin `portable.mode` + script **Inno Setup** (`PrivilegesRequired=lowest`, sin admin por defecto en `%LocalAppData%\Programs\Recast`, icono `recast.ico`, `-IncludeEngines` offline).
-  - Verificación: `scripts/check.ps1` (**0 errores, 0 advertencias, 49/49 pruebas xUnit correctas**) y smoke test del `.exe` autocontenido portable correcto.
+- **Sistema Multi-Tema en vivo (`v0.3.2`):**
+  - `Core/Themes/ThemeCatalog.cs` + `App/Themes/ThemeManager.cs`: **9 temas curados sin estética genérica de IA** (5 oscuros + 4 claros): *Estudio Grafito*, *Taller Braun*, *Flexoki Papel*, *Flexoki Tinta*, *Gruvbox Tierra*, *Everforest Bosque*, *Nord Ártico*, *Prensa Editorial* y *Rosé Pine Alba*.
+  - Cambio instantáneo sin reiniciar (`DynamicResource` + `RequestedThemeVariant`), persistencia en `AppSettings.ThemeId`, selector visual en 1 clic desde el pie del rail izquierdo y verificación automática de contraste WCAG AA >= 4.5:1 en `ThemeCatalogTests`.
 
 ---
 
@@ -48,4 +50,5 @@
 | `v0.2.0` | `main` | Fase 1 base: app Avalonia 11 (.NET 10) Estudio Grafito, rutas I/O, Watch Folder, Motores (`winget`), Autoactualizador Git, 24/24 tests. | `git checkout v0.2.0` / `git switch -c recuperacion-v0.2.0 v0.2.0` |
 | `v0.2.1` | `main` | Rebrand a **Recast** (`Recast.exe`), icono propio (`recast.ico`/`recast-logo.png`), interfaz simplificada con iconos vectoriales y repositorio público `fabi799/Recast`. | `git checkout v0.2.1` / `git switch -c recuperacion-v0.2.1 v0.2.1` |
 | `v0.3.0` | `main` | Fase 2: detección real por firma/MIME, Verificador de compatibilidad, cola concurrente, convertidor nativo `JSON/YAML/TOML/XML/CSV/TSV`, wrappers `7z`, `ImageMagick` y `FFmpeg`, 44/44 tests. | `git checkout v0.3.0` / `git switch -c recuperacion-v0.3.0 v0.3.0` |
-| `v0.3.1` | `main` | **Portabilidad total y «Instalar y usar»:** `AppRuntimeEnvironment` (Instalado vs. Portable con `portable.mode`), descarga portable directa de motores + Onboarding en 1 clic, autoactualizador consciente del modo, scripts autocontenidos `build-portable.ps1` + `build-setup.ps1` (`-IncludeEngines`), 49/49 tests xUnit y `.exe`/`.zip` autocontenidos verificados. | `git checkout v0.3.1`<br>`git switch -c recuperacion-v0.3.1 v0.3.1`<br>`git checkout dev; git reset --hard v0.3.1` |
+| `v0.3.1` | `main` | **Portabilidad total y «Instalar y usar»:** `AppRuntimeEnvironment` (Instalado vs. Portable con `portable.mode`), descarga portable directa de motores + Onboarding en 1 clic, autoactualizador consciente del modo, scripts autocontenidos `build-portable.ps1` + `build-setup.ps1` (`-IncludeEngines`), 49/49 tests xUnit y `.exe`/`.zip` autocontenidos verificados. | `git checkout v0.3.1` / `git switch -c recuperacion-v0.3.1 v0.3.1` |
+| `v0.3.2` | `main` | **9 Temas curados en vivo (5 oscuros + 4 claros):** *Estudio Grafito*, *Taller Braun*, *Flexoki Papel*, *Flexoki Tinta*, *Gruvbox Tierra*, *Everforest Bosque*, *Nord Ártico*, *Prensa Editorial* y *Rosé Pine Alba*, cambio instantáneo sin reinicio, persistencia y 52/52 tests xUnit (WCAG AA verificado). | `git checkout v0.3.2`<br>`git switch -c recuperacion-v0.3.2 v0.3.2`<br>`git checkout dev; git reset --hard v0.3.2` |
