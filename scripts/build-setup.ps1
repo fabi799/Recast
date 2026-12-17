@@ -6,7 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$version = "0.5.0"
+$version = "0.6.0"
 $stagingDir = Join-Path $root "dist\setup-staging"
 $installerDir = Join-Path $root "dist\installer"
 

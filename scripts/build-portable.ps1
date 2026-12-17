@@ -7,7 +7,7 @@
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$version = "0.5.0"
+$version = "0.6.0"
 $outDir = Join-Path $root "dist\portable"
 $zipPath = Join-Path $root "dist\Recast-Portable-$version-win-x64.zip"
 

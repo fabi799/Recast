@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** Fase 4 (`v0.5.0`) completada y publicada en GitHub — Lista para iniciar Fase 5 (`v0.6.0`)  
+**Fase actual:** Fase 5 (`v0.6.0`) completada y publicada en GitHub — Lista para iniciar Fase 6 (`v1.0.0`)  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 75/75 pruebas xUnit aprobadas, 0 advertencias/errores, `Recast.exe` v0.5.0 verificado con smoke test.
+**Estado:** 86/86 pruebas xUnit aprobadas, 0 advertencias/errores, `Recast.exe` v0.6.0 verificado con smoke test.
 
 ---
 
@@ -34,13 +34,20 @@
     - **PDF a Excel (`.xlsx`) y PDF a Markdown (`.md`) — 100 % nativos (`UglyToad.PdfPig 0.1.16` + `DocumentFormat.OpenXml 3.5.1`):** reconstrucción espacial de encabezados (`#`/`##`), listas, tablas Markdown y hojas Excel válidas (por página o combinadas).
     - **PDF a PDF/A-2b:** `Ghostscript` (`-dPDFA=2 -dPDFACompatibilityPolicy=1 -sColorConversionStrategy=RGB`) con validación de metadatos XMP (`HasPdfAMetadata`).
   - Rutas PDF → `.md`/`.xlsx`/`.docx`/`.pptx`/`.png`/`.jpg` activadas también en el Convertidor Universal y en `PdfSuiteView` multi-tema.
+- **Fase 5 (`v0.6.0`) — Suite PDF: Editar, Seguridad y Comparador:**
+  - **Higiene de seguridad (`ProcessRunner`):** enmascaramiento automático de argumentos sensibles (`SensitiveArgumentIndices`) y limpieza de secretos (`SecretsToMask` → `******`) en historial de comandos, `stdout`, `stderr` y errores. Cero contraseñas en texto plano.
+  - **Editar PDF (`Core/Pdf/Edit/PdfEditService.cs` — 100 % nativo `PDFsharp` + `SkiaSharp`):**
+    - Rotar (90°/180°/270° por documento o rango), Numerar páginas (6 posiciones, 3 formatos, inicio, rango, tamaño, opacidad), Marca de agua (texto o imagen con opacidad real por píxel vía `SkiaSharp`, ángulo, mosaico/esquinas, capa encima o detrás), Recortar `/CropBox` (mm/pt respetando `/Rotate` 0°/90°/180°/270°), Formularios `AcroForm` (leer, rellenar y aplanar *flatten*) y Editor básico (texto, imágenes/sellos, rectángulos, resaltado y líneas).
+  - **Seguridad PDF (`Core/Pdf/Security/`):**
+    - **Proteger (AES-256 real) y Desbloquear (`PdfProtectionService`):** `QPDF` con `--encrypt ... 256` y permisos granulares; desbloqueo con `--password-file` temporal eliminado en `finally` (nunca simula AES-256 con RC4).
+    - **Censura / Redacción permanente real (`PdfRedactionService`):** localización exacta con `PdfPig` + cajas manuales, destrucción del contenido subyacente por rasterización (300 DPI con `Poppler` o nativo `SkiaSharp`) manteniendo vectoriales las páginas no afectadas, y **verificación post-censura obligatoria con `PdfPig`** (0 fugas).
+    - **Firma visual + criptográfica PKCS#7 / CMS (`PdfSignatureService`):** lienzo de dibujo a mano alzada en Avalonia o PNG transparente + firma real `/Sig` con `/ByteRange`, `X509CertificateLoader.LoadPkcs12FromFile` y `SignedCms` (`SHA-256`), más verificador integrado (`VerifyDigitalSignature`).
+  - **Comparar 2 PDFs (`Core/Pdf/Compare/PdfCompareService.cs`):** diff textual LCS página por página 100 % nativo (`PdfPig`) con exportación `.md`/`.txt`, y vista visual lado a lado + overlay de diferencias de píxeles (`Poppler` + `SkiaSharp`).
+  - **UI multi-tema (`PdfSuiteView`):** las 4 nuevas tarjetas activadas con 0 HEX hardcodeados (`DynamicResource`) y limpieza automática de bitmaps/cachés.
 
 ---
 
 ## 2. Qué queda pendiente
-- **Fase 5 (`v0.6.0`) — Suite PDF: Editar, Seguridad y Comparador:**
-  - Editar: Rotar (individual/bloque), Numerar páginas (posición, formato, fuente, rango), Marca de agua (texto/imagen, opacidad, ángulo, capa), Recortar márgenes, Editor básico y rellenado de formularios PDF.
-  - Seguridad: Desbloquear, Proteger (AES-256 + permisos), Firmar (visual + certificado `.p12`/`.pfx`), **Censura/Redacción permanente real** y Comparar 2 PDFs (lado a lado + diff textual).
 - **Fase 6 (`v1.0.0`) — Flujos de trabajo (Workflows) y entrega final:** constructor/ejecutor de recetas encadenadas y empaquetado final autocontenido.
 
 ---
@@ -64,3 +71,4 @@
 | `v0.3.2` | `main` | **9 Temas curados en vivo (5 oscuros + 4 claros):** *Estudio Grafito*, *Taller Braun*, *Flexoki Papel*, *Flexoki Tinta*, *Gruvbox Tierra*, *Everforest Bosque*, *Nord Ártico*, *Prensa Editorial* y *Rosé Pine Alba*, cambio instantáneo sin reinicio, persistencia y 52/52 tests xUnit (WCAG AA verificado). | `git checkout v0.3.2` / `git switch -c recuperacion-v0.3.2 v0.3.2` |
 | `v0.4.0` | `main` | **Fase 3 completa:** Documentos/Ebooks (`LibreOffice`/`Pandoc`/`Calibre`) + **Suite PDF Organizar y Optimizar** (Unir, Dividir, Extraer/Eliminar, Organizador visual drag & drop, Escaneo a PDF, Comprimir 3 niveles, Reparar XREF y OCR local multilingüe), 66/66 tests xUnit y `Recast.exe` v0.4.0 verificado. | `git checkout v0.4.0` / `git switch -c recuperacion-v0.4.0 v0.4.0` |
 | `v0.5.0` | `main` | **Fase 4 completa + blindaje Fase 3:** OCR portable `--tessdata-dir` + descarga idiomas, limpieza miniaturas, Imágenes/Office/Edge HTML a PDF, PDF a JPG/PNG (render + extraer incrustadas), PDF a DOCX/PPTX (`--infilter`), PDF a XLSX/Markdown nativo (`PdfPig` + `OpenXml`), PDF/A-2b (`Ghostscript`), 75/75 tests xUnit y `Recast.exe` v0.5.0 verificado. | `git checkout v0.5.0`<br>`git switch -c recuperacion-v0.5.0 v0.5.0`<br>`git checkout dev; git reset --hard v0.5.0` |
+| `v0.6.0` | `main` | **Fase 5 completa (Editar, Seguridad y Comparador):** enmascaramiento de secretos en `ProcessRunner`, Editar PDF nativo (Rotar, Numerar, Marca de agua texto/imagen, Recortar `/CropBox` con `/Rotate`, AcroForm + flatten, Editor básico), Seguridad (QPDF AES-256 + `--password-file`, censura permanente real verificada con `PdfPig`, firma visual + PKCS#7 `/ByteRange`), Comparador textual/visual, 86/86 tests xUnit (0 advertencias) y `Recast.exe` v0.6.0 verificado. | `git checkout v0.6.0`<br>`git switch -c recuperacion-v0.6.0 v0.6.0`<br>`git checkout dev; git reset --hard v0.6.0` |

@@ -6,7 +6,10 @@ using CommunityToolkit.Mvvm.Input;
 using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Paths;
 using ConversorUniversal.Core.Pdf;
+using ConversorUniversal.Core.Pdf.Compare;
+using ConversorUniversal.Core.Pdf.Edit;
 using ConversorUniversal.Core.Pdf.FromPdf;
+using ConversorUniversal.Core.Pdf.Security;
 using ConversorUniversal.Core.Pdf.ToPdf;
 
 namespace ConversorUniversal.App.ViewModels;
@@ -85,12 +88,84 @@ public sealed partial class PdfFileEntryViewModel : ViewModelBase
     }
 }
 
+public sealed partial class PdfFormFieldEntryViewModel : ViewModelBase
+{
+    public string Name { get; }
+    public string FieldType { get; }
+    public bool IsReadOnly { get; }
+    public bool IsCheckBox => FieldType == "Casilla";
+    public bool IsTextLike => !IsCheckBox;
+
+    [ObservableProperty] private string _value;
+    [ObservableProperty] private bool _isChecked;
+
+    public PdfFormFieldEntryViewModel(PdfFormFieldInfo info)
+    {
+        Name = info.Name;
+        FieldType = info.FieldType;
+        IsReadOnly = info.IsReadOnly;
+        _value = info.Value;
+        _isChecked = info.IsChecked;
+    }
+}
+
+public sealed class PdfEditorAnnotationEntryViewModel
+{
+    public PdfEditorAnnotation Model { get; }
+    public string Summary { get; }
+
+    public PdfEditorAnnotationEntryViewModel(PdfEditorAnnotation model)
+    {
+        Model = model;
+        var kindLabel = model.Kind switch
+        {
+            PdfEditorAnnotationKind.Text => $"Texto: \"{model.Text}\"",
+            PdfEditorAnnotationKind.Image => $"Imagen: {Path.GetFileName(model.ImagePath)}",
+            PdfEditorAnnotationKind.Rectangle => "Rectángulo",
+            PdfEditorAnnotationKind.Highlight => "Resaltado",
+            PdfEditorAnnotationKind.Line => "Línea",
+            _ => model.Kind.ToString()
+        };
+        Summary = $"Pág. {model.PageNumber} · {kindLabel} ({model.XPercent:0}%, {model.YPercent:0}%)";
+    }
+}
+
+public sealed class PdfDiffLineViewModel
+{
+    public string Prefix { get; }
+    public string Text { get; }
+    public int PageNumber { get; }
+    public bool IsAdded { get; }
+    public bool IsRemoved { get; }
+    public string DisplayLine => $"[P{PageNumber}] {Prefix}{Text}";
+
+    public PdfDiffLineViewModel(PdfDiffLine line)
+    {
+        PageNumber = line.PageNumber;
+        Text = line.Text;
+        IsAdded = line.Kind == PdfDiffLineKind.Added;
+        IsRemoved = line.Kind == PdfDiffLineKind.Removed;
+        Prefix = line.Kind switch
+        {
+            PdfDiffLineKind.Added => "+ ",
+            PdfDiffLineKind.Removed => "- ",
+            _ => "  "
+        };
+    }
+}
+
 public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
 {
     private readonly PdfOrganizeService _organizeService;
     private readonly PdfOptimizeService _optimizeService;
     private readonly PdfConvertToService _convertToService;
     private readonly PdfConvertFromService _convertFromService;
+    private readonly PdfEditService _editService;
+    private readonly PdfProtectionService _protectionService;
+    private readonly PdfRedactionService _redactionService;
+    private readonly PdfSignatureService _signatureService;
+    private readonly PdfCompareService _compareService;
+    private readonly OutputPathResolver _outputResolver;
     private readonly EngineDiscoveryService _discovery;
     private readonly Func<OutputRoutingOptions> _getRouting;
     private readonly Func<string?> _getBatchFolder;
@@ -98,6 +173,8 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
     private readonly Action<string> _openFileLocation;
     private readonly List<PdfToolItemViewModel> _allPdfTools = [];
     private string? _lastThumbCacheDir;
+    private string? _compareTempDir;
+    private PdfCompareResult? _lastCompareResult;
 
     public ObservableCollection<PdfCategoryFilterViewModel> PdfCategories { get; } = [];
     public ObservableCollection<PdfToolItemViewModel> FilteredPdfTools { get; } = [];
@@ -118,6 +195,10 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
     public bool IsFromPdfImagesVisible => ActiveToolId == "from_pdf_images";
     public bool IsFromPdfOfficeVisible => ActiveToolId == "from_pdf_office";
     public bool IsFromPdfArchiveMdVisible => ActiveToolId == "from_pdf_archive_md";
+    public bool IsEditPdfToolsVisible => ActiveToolId == "edit_pdf_tools";
+    public bool IsEditPdfFormsVisible => ActiveToolId == "edit_pdf_forms";
+    public bool IsSecProtectUnlockVisible => ActiveToolId == "sec_protect_unlock";
+    public bool IsSecSignRedactCompareVisible => ActiveToolId == "sec_sign_redact_compare";
 
     [ObservableProperty]
     private string _activeToolTitle = "Suite PDF";
@@ -190,6 +271,117 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string _fromPdfArchivePath = string.Empty;
     [ObservableProperty] private int _fromPdfArchiveTargetIndex = 0; // 0=Markdown (.md), 1=PDF/A-2b
 
+    // --- FASE 5: EDITAR (ROTAR / NUMERAR / MARCA DE AGUA / RECORTAR) ---
+    [ObservableProperty] private string _editToolsPdfPath = string.Empty;
+    [ObservableProperty] private int _editToolsSubTabIndex = 0; // 0=Rotar, 1=Numerar, 2=MarcaAgua, 3=Recortar
+    public bool IsEditRotateTab => EditToolsSubTabIndex == 0;
+    public bool IsEditPageNumTab => EditToolsSubTabIndex == 1;
+    public bool IsEditWatermarkTab => EditToolsSubTabIndex == 2;
+    public bool IsEditCropTab => EditToolsSubTabIndex == 3;
+
+    [ObservableProperty] private int _editRotateAngleIndex = 0; // 0=90, 1=180, 2=270
+    [ObservableProperty] private string _editPageRangeSpec = string.Empty;
+
+    [ObservableProperty] private int _pageNumPositionIndex = 4; // BottomCenter
+    [ObservableProperty] private int _pageNumFormatIndex = 1; // 1 / N
+    [ObservableProperty] private int _pageNumStartNumber = 1;
+    [ObservableProperty] private double _pageNumFontSize = 11;
+    [ObservableProperty] private double _pageNumOpacity = 0.9;
+
+    [ObservableProperty] private int _wmModeIndex = 0; // 0=Texto, 1=Imagen
+    public bool IsWmTextMode => WmModeIndex == 0;
+    public bool IsWmImageMode => WmModeIndex == 1;
+    [ObservableProperty] private string _wmText = "CONFIDENCIAL";
+    [ObservableProperty] private string _wmImagePath = string.Empty;
+    [ObservableProperty] private double _wmAngle = -35;
+    [ObservableProperty] private double _wmOpacity = 0.25;
+    [ObservableProperty] private double _wmSize = 48;
+    [ObservableProperty] private int _wmPositionIndex = 0; // 0=Centro, 1=Mosaico, 2-5=Esquinas
+    [ObservableProperty] private int _wmLayerIndex = 0; // 0=Encima, 1=Detrás
+
+    [ObservableProperty] private double _cropTop = 10;
+    [ObservableProperty] private double _cropBottom = 10;
+    [ObservableProperty] private double _cropLeft = 10;
+    [ObservableProperty] private double _cropRight = 10;
+    [ObservableProperty] private int _cropUnitIndex = 0; // 0=mm, 1=pt
+
+    // --- FASE 5: FORMULARIOS Y EDITOR BÁSICO ---
+    [ObservableProperty] private string _formsEditorPdfPath = string.Empty;
+    [ObservableProperty] private int _editFormsSubTabIndex = 0; // 0=Formularios, 1=Editor
+    public bool IsFormsSubTab => EditFormsSubTabIndex == 0;
+    public bool IsEditorSubTab => EditFormsSubTabIndex == 1;
+    public ObservableCollection<PdfFormFieldEntryViewModel> FormFields { get; } = [];
+    [ObservableProperty] private bool _flattenFormOnSave = false;
+
+    [ObservableProperty] private int _editorKindIndex = 0; // 0=Texto, 1=Imagen, 2=Rect, 3=Resaltado, 4=Línea
+    [ObservableProperty] private int _editorPageNumber = 1;
+    [ObservableProperty] private double _editorXPercent = 12;
+    [ObservableProperty] private double _editorYPercent = 15;
+    [ObservableProperty] private double _editorWPercent = 30;
+    [ObservableProperty] private double _editorHPercent = 8;
+    [ObservableProperty] private string _editorText = "Anotación";
+    [ObservableProperty] private string _editorImagePath = string.Empty;
+    [ObservableProperty] private double _editorFontSize = 14;
+    [ObservableProperty] private double _editorOpacity = 0.9;
+    public ObservableCollection<PdfEditorAnnotationEntryViewModel> PendingAnnotations { get; } = [];
+
+    // --- FASE 5: SEGURIDAD (PROTEGER AES-256 / DESBLOQUEAR) ---
+    [ObservableProperty] private int _secProtectSubTabIndex = 0; // 0=Proteger, 1=Desbloquear
+    public bool IsProtectSubTab => SecProtectSubTabIndex == 0;
+    public bool IsUnlockSubTab => SecProtectSubTabIndex == 1;
+    [ObservableProperty] private string _protectPdfPath = string.Empty;
+    [ObservableProperty] private string _protectUserPassword = string.Empty;
+    [ObservableProperty] private string _protectOwnerPassword = string.Empty;
+    [ObservableProperty] private bool _protectAllowPrint = true;
+    [ObservableProperty] private bool _protectAllowCopy = false;
+    [ObservableProperty] private bool _protectAllowModify = false;
+
+    [ObservableProperty] private string _unlockPdfPath = string.Empty;
+    [ObservableProperty] private string _unlockPassword = string.Empty;
+
+    // --- FASE 5: FIRMAR / CENSURAR / COMPARAR ---
+    [ObservableProperty] private int _secToolsSubTabIndex = 0; // 0=Firmar, 1=Censurar, 2=Comparar
+    public bool IsSignSubTab => SecToolsSubTabIndex == 0;
+    public bool IsRedactSubTab => SecToolsSubTabIndex == 1;
+    public bool IsCompareSubTab => SecToolsSubTabIndex == 2;
+
+    // Firmar
+    [ObservableProperty] private string _signPdfPath = string.Empty;
+    [ObservableProperty] private string _signImagePath = string.Empty;
+    [ObservableProperty] private int _signPageNumber = 1;
+    [ObservableProperty] private double _signXPercent = 60;
+    [ObservableProperty] private double _signYPercent = 82;
+    [ObservableProperty] private bool _signUseDigitalCert = false;
+    [ObservableProperty] private string _signCertPfxPath = string.Empty;
+    [ObservableProperty] private string _signCertPassword = string.Empty;
+    [ObservableProperty] private string _signReason = "Firmado localmente con Recast";
+    [ObservableProperty] private string _signLocation = "Local";
+    [ObservableProperty] private string _signVerifySummary = string.Empty;
+
+    // Censurar
+    [ObservableProperty] private string _redactPdfPath = string.Empty;
+    [ObservableProperty] private string _redactSearchTerms = string.Empty;
+    [ObservableProperty] private bool _redactCaseSensitive = false;
+    [ObservableProperty] private bool _redactUseManualBox = false;
+    [ObservableProperty] private int _redactManualPage = 1;
+    [ObservableProperty] private double _redactManualX = 10;
+    [ObservableProperty] private double _redactManualY = 10;
+    [ObservableProperty] private double _redactManualW = 35;
+    [ObservableProperty] private double _redactManualH = 8;
+
+    // Comparar
+    [ObservableProperty] private string _comparePdfAPath = string.Empty;
+    [ObservableProperty] private string _comparePdfBPath = string.Empty;
+    [ObservableProperty] private string _compareSummary = string.Empty;
+    [ObservableProperty] private int _compareVisualPage = 1;
+    [ObservableProperty] private Bitmap? _compareImageA;
+    [ObservableProperty] private Bitmap? _compareImageB;
+    [ObservableProperty] private Bitmap? _compareImageDiff;
+    [ObservableProperty] private string _compareVisualStatus = string.Empty;
+    public bool HasCompareResult => _lastCompareResult is { Success: true };
+    public bool HasVisualCompareImages => CompareImageA is not null || CompareImageB is not null;
+    public ObservableCollection<PdfDiffLineViewModel> CompareDiffLines { get; } = [];
+
     public PdfSuiteViewModel(
         EngineDiscoveryService discovery,
         OutputPathResolver outputResolver,
@@ -199,10 +391,16 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
         Action<string> openFileLocation)
     {
         _discovery = discovery;
+        _outputResolver = outputResolver;
         _organizeService = new PdfOrganizeService(outputResolver);
         _optimizeService = new PdfOptimizeService(discovery, outputResolver);
         _convertToService = new PdfConvertToService(discovery, outputResolver);
         _convertFromService = new PdfConvertFromService(discovery, outputResolver);
+        _editService = new PdfEditService();
+        _protectionService = new PdfProtectionService(discovery);
+        _redactionService = new PdfRedactionService(discovery);
+        _signatureService = new PdfSignatureService();
+        _compareService = new PdfCompareService(discovery);
         _getRouting = getRouting;
         _getBatchFolder = getBatchFolder;
         _appendLog = appendLog;
@@ -235,11 +433,11 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
         _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF a Word / PPT / Excel", "DOCX/PPTX con filtros LibreOffice y tablas XLSX 100 % nativo.", "native", "from_pdf_office", "IconConvert"));
         _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF/A y Markdown", "Exportación limpia a Markdown (nativo) o archivado PDF/A-2b.", "native", "from_pdf_archive_md", "IconPdf"));
 
-        _allPdfTools.Add(new PdfToolItemViewModel("Editar", "Rotar, Numerar y Marca de agua", "Rotación, numeración, marca de agua y recorte (Fase 5).", "qpdf", "upcoming", "IconEdit"));
-        _allPdfTools.Add(new PdfToolItemViewModel("Editar", "Editor y Formularios", "Anotaciones, texto, formas y rellenado de campos (Fase 5).", "poppler", "upcoming", "IconEdit"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Editar", "Rotar, Numerar y Marca de agua", "Rotación, numeración, marca de agua y recorte 100 % nativo.", "native", "edit_pdf_tools", "IconEdit"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Editar", "Editor y Formularios", "Rellenado/aplanado AcroForm y anotaciones de texto, imagen y formas.", "native", "edit_pdf_forms", "IconEdit"));
 
-        _allPdfTools.Add(new PdfToolItemViewModel("Seguridad", "Proteger y Desbloquear", "Cifrado AES-256 con permisos o quitar contraseña (Fase 5).", "qpdf", "upcoming", "IconShield"));
-        _allPdfTools.Add(new PdfToolItemViewModel("Seguridad", "Firmar, Censurar y Comparar", "Firma visual/.p12, censura real permanente y diff (Fase 5).", "qpdf", "upcoming", "IconShield"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Seguridad", "Proteger y Desbloquear", "Cifrado AES-256 real con permisos o desbloqueo seguro (QPDF).", "qpdf", "sec_protect_unlock", "IconShield"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Seguridad", "Firmar, Censurar y Comparar", "Firma visual + PKCS#7 (.p12), censura permanente real y diff.", "native", "sec_sign_redact_compare", "IconShield"));
 
         ApplyPdfFilter("Todas");
     }
@@ -267,7 +465,47 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsFromPdfImagesVisible));
         OnPropertyChanged(nameof(IsFromPdfOfficeVisible));
         OnPropertyChanged(nameof(IsFromPdfArchiveMdVisible));
+        OnPropertyChanged(nameof(IsEditPdfToolsVisible));
+        OnPropertyChanged(nameof(IsEditPdfFormsVisible));
+        OnPropertyChanged(nameof(IsSecProtectUnlockVisible));
+        OnPropertyChanged(nameof(IsSecSignRedactCompareVisible));
     }
+
+    partial void OnEditToolsSubTabIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsEditRotateTab));
+        OnPropertyChanged(nameof(IsEditPageNumTab));
+        OnPropertyChanged(nameof(IsEditWatermarkTab));
+        OnPropertyChanged(nameof(IsEditCropTab));
+    }
+
+    partial void OnWmModeIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsWmTextMode));
+        OnPropertyChanged(nameof(IsWmImageMode));
+    }
+
+    partial void OnEditFormsSubTabIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsFormsSubTab));
+        OnPropertyChanged(nameof(IsEditorSubTab));
+    }
+
+    partial void OnSecProtectSubTabIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsProtectSubTab));
+        OnPropertyChanged(nameof(IsUnlockSubTab));
+    }
+
+    partial void OnSecToolsSubTabIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsSignSubTab));
+        OnPropertyChanged(nameof(IsRedactSubTab));
+        OnPropertyChanged(nameof(IsCompareSubTab));
+    }
+
+    partial void OnCompareImageAChanged(Bitmap? value) => OnPropertyChanged(nameof(HasVisualCompareImages));
+    partial void OnCompareImageBChanged(Bitmap? value) => OnPropertyChanged(nameof(HasVisualCompareImages));
 
     partial void OnLastOutputPathChanged(string? value) => OnPropertyChanged(nameof(HasLastOutput));
 
@@ -591,6 +829,375 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
         finally { IsBusy = false; }
     }
 
+    // --- FASE 5 COMMANDS: EDITAR ---
+    [RelayCommand]
+    private async Task ExecuteEditToolsAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(EditToolsPdfPath)) return;
+        IsBusy = true;
+        try
+        {
+            var suffix = EditToolsSubTabIndex switch
+            {
+                0 => "_rotado",
+                1 => "_numerado",
+                2 => "_marca",
+                _ => "_recortado"
+            };
+            var outPath = ResolvePdfOutputPath(EditToolsPdfPath, suffix, ".pdf");
+            var range = string.IsNullOrWhiteSpace(EditPageRangeSpec) ? null : EditPageRangeSpec.Trim();
+
+            PdfOperationResult res = EditToolsSubTabIndex switch
+            {
+                0 => await _editService.RotateAsync(
+                    EditToolsPdfPath,
+                    outPath,
+                    EditRotateAngleIndex switch { 0 => 90, 1 => 180, _ => 270 },
+                    range),
+                1 => await _editService.AddPageNumbersAsync(
+                    EditToolsPdfPath,
+                    outPath,
+                    new PdfPageNumberOptions(
+                        (PdfPageNumberPosition)Math.Clamp(PageNumPositionIndex, 0, 5),
+                        (PdfPageNumberFormat)Math.Clamp(PageNumFormatIndex, 0, 2),
+                        Math.Max(1, PageNumStartNumber),
+                        range,
+                        PageNumFontSize,
+                        "#333333",
+                        PageNumOpacity)),
+                2 => await _editService.AddWatermarkAsync(
+                    EditToolsPdfPath,
+                    outPath,
+                    new PdfWatermarkOptions(
+                        IsImageMode: IsWmImageMode,
+                        Text: WmText,
+                        ImagePath: WmImagePath,
+                        AngleDegrees: WmAngle,
+                        Opacity: WmOpacity,
+                        ScaleOrFontSize: WmSize,
+                        ColorHex: "#808080",
+                        Position: (PdfWatermarkPosition)Math.Clamp(WmPositionIndex, 0, 5),
+                        Layer: (PdfWatermarkLayer)Math.Clamp(WmLayerIndex, 0, 1),
+                        PageRangeSpec: range)),
+                _ => await _editService.CropAsync(
+                    EditToolsPdfPath,
+                    outPath,
+                    new PdfCropOptions(
+                        CropTop, CropBottom, CropLeft, CropRight,
+                        CropUnitIndex == 0 ? PdfCropUnit.Millimeters : PdfCropUnit.Points,
+                        range))
+            };
+
+            ApplyResult(res);
+        }
+        finally { IsBusy = false; }
+    }
+
+    public void LoadFormsFromPdf(string path)
+    {
+        FormsEditorPdfPath = path;
+        FormFields.Clear();
+        try
+        {
+            var fields = _editService.ReadFormFields(path);
+            foreach (var f in fields)
+            {
+                FormFields.Add(new PdfFormFieldEntryViewModel(f));
+            }
+
+            StatusMessage = fields.Count > 0
+                ? $"Detectados {fields.Count} campo(s) de formulario en {Path.GetFileName(path)}."
+                : "Este PDF no tiene campos de formulario AcroForm (puedes usar la pestaña Editor para añadir texto o formas).";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"No se pudieron leer los campos: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExecuteFillFormsAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(FormsEditorPdfPath)) return;
+        IsBusy = true;
+        try
+        {
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var f in FormFields)
+            {
+                values[f.Name] = f.IsCheckBox ? (f.IsChecked ? "true" : "false") : f.Value;
+            }
+
+            var outPath = ResolvePdfOutputPath(FormsEditorPdfPath, FlattenFormOnSave ? "_form_aplanado" : "_form", ".pdf");
+            var res = await _editService.FillFormFieldsAsync(FormsEditorPdfPath, outPath, values, FlattenFormOnSave);
+            ApplyResult(res);
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private void AddEditorAnnotation()
+    {
+        var kind = (PdfEditorAnnotationKind)Math.Clamp(EditorKindIndex, 0, 4);
+        var model = new PdfEditorAnnotation(
+            kind,
+            Math.Max(1, EditorPageNumber),
+            EditorXPercent,
+            EditorYPercent,
+            EditorWPercent,
+            EditorHPercent,
+            EditorText,
+            EditorImagePath,
+            kind == PdfEditorAnnotationKind.Highlight ? "#FBBF24" : "#E09F3E",
+            EditorOpacity,
+            EditorFontSize);
+        PendingAnnotations.Add(new PdfEditorAnnotationEntryViewModel(model));
+        StatusMessage = $"Anotación añadida ({PendingAnnotations.Count} en lista).";
+    }
+
+    [RelayCommand]
+    private void RemoveEditorAnnotation(PdfEditorAnnotationEntryViewModel? item)
+    {
+        if (item is not null) PendingAnnotations.Remove(item);
+    }
+
+    [RelayCommand]
+    private void ClearEditorAnnotations() => PendingAnnotations.Clear();
+
+    [RelayCommand]
+    private async Task ExecuteApplyEditorAnnotationsAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(FormsEditorPdfPath) || PendingAnnotations.Count == 0) return;
+        IsBusy = true;
+        try
+        {
+            var outPath = ResolvePdfOutputPath(FormsEditorPdfPath, "_editado", ".pdf");
+            var models = PendingAnnotations.Select(a => a.Model).ToList();
+            var res = await _editService.ApplyEditorAnnotationsAsync(FormsEditorPdfPath, outPath, models);
+            ApplyResult(res);
+        }
+        finally { IsBusy = false; }
+    }
+
+    // --- FASE 5 COMMANDS: SEGURIDAD (PROTEGER / DESBLOQUEAR) ---
+    [RelayCommand]
+    private async Task ExecuteProtectPdfAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(ProtectPdfPath)) return;
+        IsBusy = true;
+        try
+        {
+            var outPath = ResolvePdfOutputPath(ProtectPdfPath, "_protegido", ".pdf");
+            var opts = new PdfProtectionOptions(
+                ProtectUserPassword,
+                ProtectOwnerPassword,
+                ProtectAllowPrint,
+                ProtectAllowCopy,
+                ProtectAllowModify);
+            var res = await _protectionService.ProtectAsync(ProtectPdfPath, outPath, opts);
+            ApplyResult(res);
+            // Limpiar contraseñas en memoria tras aplicar
+            ProtectUserPassword = string.Empty;
+            ProtectOwnerPassword = string.Empty;
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task ExecuteUnlockPdfAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(UnlockPdfPath)) return;
+        IsBusy = true;
+        try
+        {
+            var outPath = ResolvePdfOutputPath(UnlockPdfPath, "_desbloqueado", ".pdf");
+            var res = await _protectionService.UnlockAsync(UnlockPdfPath, outPath, UnlockPassword);
+            ApplyResult(res);
+            UnlockPassword = string.Empty;
+        }
+        finally { IsBusy = false; }
+    }
+
+    // --- FASE 5 COMMANDS: FIRMAR / CENSURAR / COMPARAR ---
+    [RelayCommand]
+    private async Task ExecuteSignPdfAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(SignPdfPath)) return;
+        IsBusy = true;
+        try
+        {
+            var outPath = ResolvePdfOutputPath(SignPdfPath, "_firmado", ".pdf");
+            PdfVisualSignatureOptions? visual = !string.IsNullOrWhiteSpace(SignImagePath) && File.Exists(SignImagePath)
+                ? new PdfVisualSignatureOptions(SignImagePath, Math.Max(1, SignPageNumber), SignXPercent, SignYPercent)
+                : null;
+
+            PdfOperationResult res;
+            if (SignUseDigitalCert)
+            {
+                var digOpts = new PdfDigitalSignatureOptions(
+                    SignCertPfxPath,
+                    SignCertPassword,
+                    SignReason,
+                    SignLocation,
+                    visual);
+                res = await _signatureService.SignDigitallyAsync(SignPdfPath, outPath, digOpts);
+                SignCertPassword = string.Empty;
+            }
+            else
+            {
+                if (visual is null)
+                {
+                    StatusMessage = "Dibuja una firma en el lienzo o importa un PNG antes de firmar.";
+                    return;
+                }
+
+                res = await _signatureService.ApplyVisualSignatureAsync(SignPdfPath, outPath, visual);
+            }
+
+            ApplyResult(res);
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private void VerifySelectedPdfSignature()
+    {
+        var target = !string.IsNullOrWhiteSpace(LastOutputPath) && File.Exists(LastOutputPath)
+            ? LastOutputPath
+            : SignPdfPath;
+        if (string.IsNullOrWhiteSpace(target) || !File.Exists(target))
+        {
+            SignVerifySummary = "Selecciona o genera un PDF para verificar su firma digital.";
+            return;
+        }
+
+        var v = PdfSignatureService.VerifyDigitalSignature(target);
+        SignVerifySummary = v.IsValid
+            ? $"✓ Firma válida — Firmante: {v.SignerSubject}" + (string.IsNullOrWhiteSpace(v.Reason) ? string.Empty : $" · Motivo: {v.Reason}")
+            : $"✗ {v.Message}";
+        StatusMessage = SignVerifySummary;
+    }
+
+    [RelayCommand]
+    private async Task ExecuteRedactPdfAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(RedactPdfPath)) return;
+        IsBusy = true;
+        try
+        {
+            var terms = RedactSearchTerms
+                .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+            var manualRects = new List<PdfRedactionRect>();
+            if (RedactUseManualBox)
+            {
+                manualRects.Add(new PdfRedactionRect(
+                    Math.Max(1, RedactManualPage),
+                    RedactManualX,
+                    RedactManualY,
+                    RedactManualW,
+                    RedactManualH));
+            }
+
+            var outPath = ResolvePdfOutputPath(RedactPdfPath, "_censurado", ".pdf");
+            var report = await _redactionService.RedactAsync(
+                RedactPdfPath,
+                outPath,
+                new PdfRedactionOptions(terms, manualRects, RedactCaseSensitive));
+
+            ApplyResult(report.Operation);
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task ExecuteCompareTextAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(ComparePdfAPath) || string.IsNullOrWhiteSpace(ComparePdfBPath)) return;
+        IsBusy = true;
+        try
+        {
+            var res = await _compareService.CompareTextAsync(ComparePdfAPath, ComparePdfBPath);
+            _lastCompareResult = res;
+            OnPropertyChanged(nameof(HasCompareResult));
+            CompareSummary = res.Summary;
+            StatusMessage = res.Summary;
+
+            CompareDiffLines.Clear();
+            foreach (var page in res.PageDiffs)
+            {
+                foreach (var line in page.Lines)
+                {
+                    if (line.Kind != PdfDiffLineKind.Unchanged)
+                    {
+                        CompareDiffLines.Add(new PdfDiffLineViewModel(line));
+                    }
+                }
+            }
+
+            _appendLog($"[Comparador PDF] {res.Summary}");
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task ExportCompareReportAsync(string? format)
+    {
+        if (_lastCompareResult is not { Success: true }) return;
+        var ext = string.Equals(format, "txt", StringComparison.OrdinalIgnoreCase) ? ".txt" : ".md";
+        var outPath = ResolvePdfOutputPath(ComparePdfAPath, "_diff", ext);
+        var res = await _compareService.ExportDiffReportAsync(_lastCompareResult, outPath);
+        ApplyResult(res);
+    }
+
+    [RelayCommand]
+    private async Task ExecuteVisualComparePageAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(ComparePdfAPath) || string.IsNullOrWhiteSpace(ComparePdfBPath)) return;
+        IsBusy = true;
+        try
+        {
+            ReleaseVisualCompareBitmaps();
+            _compareTempDir ??= Path.Combine(Path.GetTempPath(), $"recast-cmp-{Guid.NewGuid():N}");
+            var vis = await _compareService.RenderVisualDiffPageAsync(
+                ComparePdfAPath, ComparePdfBPath, Math.Max(1, CompareVisualPage), _compareTempDir);
+
+            CompareVisualStatus = vis.Message;
+            StatusMessage = vis.Message;
+            if (vis.Success)
+            {
+                if (vis.ImageAPath is not null && File.Exists(vis.ImageAPath))
+                {
+                    using var fs = File.OpenRead(vis.ImageAPath);
+                    CompareImageA = new Bitmap(fs);
+                }
+
+                if (vis.ImageBPath is not null && File.Exists(vis.ImageBPath))
+                {
+                    using var fs = File.OpenRead(vis.ImageBPath);
+                    CompareImageB = new Bitmap(fs);
+                }
+
+                if (vis.OverlayDiffPath is not null && File.Exists(vis.OverlayDiffPath))
+                {
+                    using var fs = File.OpenRead(vis.OverlayDiffPath);
+                    CompareImageDiff = new Bitmap(fs);
+                }
+            }
+        }
+        finally { IsBusy = false; }
+    }
+
+    private string ResolvePdfOutputPath(string inputPdf, string suffix, string targetExtension)
+    {
+        var dir = Path.GetDirectoryName(inputPdf) ?? Environment.CurrentDirectory;
+        var baseName = Path.GetFileNameWithoutExtension(inputPdf);
+        var virtualInput = Path.Combine(dir, baseName + suffix + Path.GetExtension(inputPdf));
+        var resolved = _outputResolver.ResolveOutputPath(virtualInput, targetExtension, _getRouting(), _getBatchFolder());
+        return resolved.DisplayPath;
+    }
+
     private void ApplyResult(PdfOperationResult res)
     {
         StatusMessage = res.Message;
@@ -605,6 +1212,16 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
         catch { return 0; }
     }
 
+    private void ReleaseVisualCompareBitmaps()
+    {
+        CompareImageA?.Dispose();
+        CompareImageA = null;
+        CompareImageB?.Dispose();
+        CompareImageB = null;
+        CompareImageDiff?.Dispose();
+        CompareImageDiff = null;
+    }
+
     private void ReleaseThumbnailsAndCleanupCache()
     {
         foreach (var page in OrganizePages)
@@ -613,11 +1230,18 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
         }
 
         OrganizePages.Clear();
+        ReleaseVisualCompareBitmaps();
 
         if (!string.IsNullOrWhiteSpace(_lastThumbCacheDir) && Directory.Exists(_lastThumbCacheDir))
         {
             try { Directory.Delete(_lastThumbCacheDir, recursive: true); } catch { }
             _lastThumbCacheDir = null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_compareTempDir) && Directory.Exists(_compareTempDir))
+        {
+            try { Directory.Delete(_compareTempDir, recursive: true); } catch { }
+            _compareTempDir = null;
         }
     }
 
