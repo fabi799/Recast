@@ -9,7 +9,7 @@ public sealed class WorkflowStore
 {
     private static readonly string[] ForbiddenSecretKeyTokens =
     [
-        "password", "passwd", "secret", "clave", "pfxpass", "passphrase", "token"
+        "password", "passwd", "secret", "clave", "pfxpass", "passphrase", "token", "apikey", "api_key", "visionapikey"
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new()

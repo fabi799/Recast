@@ -1,5 +1,6 @@
 using ConversorUniversal.Core.Detection;
 using ConversorUniversal.Core.Engines;
+using ConversorUniversal.Core.NotesToMarkdown;
 using ConversorUniversal.Core.Paths;
 using ConversorUniversal.Core.Pdf.FromPdf;
 
@@ -16,6 +17,7 @@ public sealed class UniversalConversionRouter
     private readonly VideoAudioConverter _videoAudioConverter;
     private readonly DocumentEbookConverter _documentEbookConverter;
     private readonly PdfConvertFromService _pdfFromService;
+    private readonly NotesToMarkdownService _notesService;
 
     public UniversalConversionRouter(
         FormatDetector? detector = null,
@@ -33,6 +35,7 @@ public sealed class UniversalConversionRouter
         _videoAudioConverter = new VideoAudioConverter(sharedRunner);
         _documentEbookConverter = new DocumentEbookConverter(sharedRunner);
         _pdfFromService = new PdfConvertFromService(_engineDiscovery, _outputResolver, sharedRunner);
+        _notesService = new NotesToMarkdownService(_engineDiscovery, _outputResolver, sharedRunner);
     }
 
     public async Task<ConversionResult> ExecuteAsync(
@@ -116,8 +119,43 @@ public sealed class UniversalConversionRouter
                 await _documentEbookConverter.ConvertAsync(request, engineExe, onProgress, onLogLine, cancellationToken).ConfigureAwait(false),
             ConversionRoute.PdfFromConverter =>
                 await DispatchPdfFromRouteAsync(inputFilePath, targetExtension, routingOptions, batchCustomFolder, conversionOptions, cancellationToken).ConfigureAwait(false),
+            ConversionRoute.NotesToMarkdown =>
+                await DispatchNotesToMarkdownAsync(inputFilePath, routingOptions, batchCustomFolder, onProgress, cancellationToken).ConfigureAwait(false),
             _ => new ConversionResult(false, false, false, null, "Ruta de conversión no implementada todavía.", string.Empty, string.Empty, TimeSpan.Zero)
         };
+    }
+
+    private async Task<ConversionResult> DispatchNotesToMarkdownAsync(
+        string inputPath,
+        OutputRoutingOptions routingOptions,
+        string? batchCustomFolder,
+        Action<double>? onProgress,
+        CancellationToken ct)
+    {
+        var progress = onProgress is null
+            ? null
+            : new Progress<NotesConversionProgress>(p => onProgress(p.Percent));
+
+        var notesRes = await _notesService.ConvertBatchAsync(
+            [inputPath],
+            new NotesToMarkdownOptions(
+                OutputMode: NotesOutputMode.OneMarkdownPerFile,
+                EnhanceNotePhotos: true,
+                IncludeYamlFrontmatter: true),
+            routingOptions,
+            batchCustomFolder,
+            progress,
+            ct).ConfigureAwait(false);
+
+        return new ConversionResult(
+            notesRes.Success,
+            false,
+            notesRes.Cancelled,
+            notesRes.OutputPaths.FirstOrDefault(),
+            notesRes.Message,
+            "notes-to-markdown (local)",
+            notesRes.TechnicalLog,
+            notesRes.Duration);
     }
 
     private async Task<ConversionResult> DispatchPdfFromRouteAsync(

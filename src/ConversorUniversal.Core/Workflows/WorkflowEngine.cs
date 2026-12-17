@@ -3,6 +3,7 @@ using System.Text;
 using ConversorUniversal.Core.Converters;
 using ConversorUniversal.Core.Detection;
 using ConversorUniversal.Core.Engines;
+using ConversorUniversal.Core.NotesToMarkdown;
 using ConversorUniversal.Core.Paths;
 using ConversorUniversal.Core.Pdf;
 using ConversorUniversal.Core.Pdf.Edit;
@@ -25,6 +26,7 @@ public sealed class WorkflowEngine
     private readonly PdfEditService _editService;
     private readonly PdfProtectionService _protectionService;
     private readonly PdfRedactionService _redactionService;
+    private readonly NotesToMarkdownService _notesService;
 
     public WorkflowEngine(
         EngineDiscoveryService discovery,
@@ -44,6 +46,7 @@ public sealed class WorkflowEngine
         _editService = new PdfEditService();
         _protectionService = new PdfProtectionService(_discovery);
         _redactionService = new PdfRedactionService(_discovery);
+        _notesService = new NotesToMarkdownService(_discovery, _outputResolver);
     }
 
     public async Task<WorkflowExecutionResult> ExecuteAsync(
@@ -249,6 +252,19 @@ public sealed class WorkflowEngine
                 var magick = await _discovery.ProbeByIdAsync("magick", ct).ConfigureAwait(false);
                 var res = await _organizeService.ScanImagesToPdfAsync(inputs, opts, routing, batchFolder, magick?.IsInstalled == true ? magick.ResolvedPath : null, ct).ConfigureAwait(false);
                 return (res.Success, res.OutputPaths, res.Message, res.ExecutedCommand);
+            }
+
+            case WorkflowStepKind.NotesToMarkdown:
+            {
+                var combine = step.GetBool("combine", false);
+                var notesOpts = new NotesToMarkdownOptions(
+                    OutputMode: combine ? NotesOutputMode.CombinedSingleMarkdown : NotesOutputMode.OneMarkdownPerFile,
+                    PdfStrategy: ParseEnum(step.GetParam("pdfStrategy", "AutoHybrid"), PdfExtractionStrategy.AutoHybrid),
+                    OcrLanguage: step.GetParam("language", "spa"),
+                    EnhanceNotePhotos: step.GetBool("enhancePhotos", true),
+                    MaxTokensPerChunk: Math.Max(0, step.GetInt("maxTokens", 0)));
+                var res = await _notesService.ConvertBatchAsync(inputs, notesOpts, routing, batchFolder, cancellationToken: ct).ConfigureAwait(false);
+                return (res.Success, res.OutputPaths, res.Message, res.TechnicalLog);
             }
         }
 

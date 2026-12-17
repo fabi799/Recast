@@ -58,6 +58,16 @@
           </Button>
 
           <Button Classes="nav-item"
+                  Classes.active="{Binding IsNotesSection}"
+                  Command="{Binding SelectSectionCommand}"
+                  CommandParameter="Apuntes">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconNotes}" Width="16" Height="16" />
+              <TextBlock Text="Apuntes → MD" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="nav-item"
                   Classes.active="{Binding IsWorkflowsSection}"
                   Command="{Binding SelectSectionCommand}"
                   CommandParameter="Flujos">
@@ -498,6 +508,11 @@
         <!-- ==================== 2. SUITE PDF ==================== -->
         <Panel IsVisible="{Binding IsPdfSection}">
           <views:PdfSuiteView DataContext="{Binding PdfSuiteVm}" />
+        </Panel>
+
+        <!-- ==================== 2B. APUNTES → MARKDOWN (IA) ==================== -->
+        <Panel IsVisible="{Binding IsNotesSection}">
+          <views:NotesToMarkdownView DataContext="{Binding NotesVm}" />
         </Panel>
 
         <!-- ==================== 3. FLUJOS DE TRABAJO ==================== -->

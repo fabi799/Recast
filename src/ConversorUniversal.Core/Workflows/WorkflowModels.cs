@@ -18,7 +18,8 @@ public enum WorkflowStepKind
     PdfToPdfA = 13,
     PdfToMarkdown = 14,
     PdfToExcel = 15,
-    PdfToImages = 16
+    PdfToImages = 16,
+    NotesToMarkdown = 17
 }
 
 public enum WorkflowDataKind
@@ -133,7 +134,8 @@ public static class WorkflowStepCatalog
         new(WorkflowStepKind.PdfToPdfA, "PDF a PDF/A-2b", "Desde PDF", WorkflowDataKind.Pdf, WorkflowDataKind.Pdf, "ghostscript", false, false, "Archivado PDF/A-2b"),
         new(WorkflowStepKind.PdfToMarkdown, "PDF a Markdown (.md)", "Desde PDF", WorkflowDataKind.Pdf, WorkflowDataKind.Markdown, "native", false, false, "Extracción estructurada nativa"),
         new(WorkflowStepKind.PdfToExcel, "PDF a Excel (.xlsx)", "Desde PDF", WorkflowDataKind.Pdf, WorkflowDataKind.Excel, "native", false, false, "combineSheets=false"),
-        new(WorkflowStepKind.PdfToImages, "PDF a JPG / PNG", "Desde PDF", WorkflowDataKind.Pdf, WorkflowDataKind.Images, "poppler", false, false, "format=Png|Jpg, dpi=300")
+        new(WorkflowStepKind.PdfToImages, "PDF a JPG / PNG", "Desde PDF", WorkflowDataKind.Pdf, WorkflowDataKind.Images, "poppler", false, false, "format=Png|Jpg, dpi=300"),
+        new(WorkflowStepKind.NotesToMarkdown, "Apuntes → Markdown (IA)", "Apuntes IA", WorkflowDataKind.Any, WorkflowDataKind.Markdown, "dynamic", false, false, "pdfStrategy=AutoHybrid, language=spa, enhancePhotos=true, combine=false, maxTokens=0")
     ];
 
     public static WorkflowStepMetadata Get(WorkflowStepKind kind) =>
@@ -195,6 +197,13 @@ public static class WorkflowStepCatalog
             case WorkflowStepKind.PdfToImages:
                 step.Parameters["format"] = "Png";
                 step.Parameters["dpi"] = "300";
+                break;
+            case WorkflowStepKind.NotesToMarkdown:
+                step.Parameters["pdfStrategy"] = "AutoHybrid";
+                step.Parameters["language"] = "spa";
+                step.Parameters["enhancePhotos"] = "true";
+                step.Parameters["combine"] = "false";
+                step.Parameters["maxTokens"] = "0";
                 break;
         }
 

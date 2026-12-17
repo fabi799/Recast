@@ -1,10 +1,10 @@
 # HANDOFF.md — Registro Vivo de Estado y Checkpoints
 
 **Última actualización:** 2026-12-17  
-**Fase actual:** **Parche `v1.0.2` publicado en `main` y GitHub Releases**  
+**Fase actual:** **Módulo «Apuntes → Markdown (IA)» implementado en `dev` (pendiente de revisión antes de fusionar a `main`)**  
 **Rama activa:** `dev`  
 **Remoto GitHub:** `https://github.com/fabi799/Recast` (público)  
-**Estado:** 104/104 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, **Releases GitHub por defecto** en Actualizaciones y **selector nativo de Windows** en ambos botones de carpeta I/O; `Recast-Setup-1.0.2.exe` + `Recast-Portable-1.0.2-win-x64.zip` + `SHA256SUMS.txt` publicados.
+**Estado:** 128/128 pruebas xUnit aprobadas, 0 advertencias/errores, **11/11 motores listos**, `spa.traineddata` instalado en `bin/tessdata/`, prueba real PDF (68 pág.) + PNG OCR español verificada sin ventanas CMD y `Recast.exe` verificado (`SMOKE_ALIVE=True`).
 
 ---
 
@@ -74,10 +74,16 @@
   1. **Actualizaciones en modo `Releases GitHub / Git` por defecto:** `AppSettings` inicia en `GitUpdateMode.GitHubRelease` y `UpdatesViewModel` migra automáticamente configuraciones heredadas de `v1.0.0`/`v1.0.1` sin repositorio `.git` local.
   2. **Selector nativo de Windows en ambos botones de carpeta I/O:** tanto el botón de carpeta de Entrada como el botón de carpeta de Salida abren el diálogo nativo de Windows para elegir carpeta (con resolución resiliente del directorio ancestro más cercano), moviendo «Abrir carpeta de salida en el Explorador» al menú desplegable de opciones de salida.
 
+- **Módulo «Apuntes → Markdown (IA)» (`dev`, post-`v1.0.2` — `02_SPEC_APUNTES_A_MARKDOWN_IA.md`):**
+  1. **Infraestructura compartida:** extraído `Core/Engines/TessdataHelper.cs` (reutilizado por `PdfOptimizeService` y `NotesToMarkdownService` sin duplicar código).
+  2. **Núcleo `Core/NotesToMarkdown/` (8 componentes):** `NotesToMarkdownOptions`, `NotesToMarkdownResult`, `NaturalStringComparer` (orden natural), `PdfColumnLayoutExtractor` (detección de canal de 2 columnas + regla `AutoHybrid` `< 40` alfanuméricos con imagen o `0` en página no vacía), `MarkdownAiCleaner` (cabeceras/pies repetidos `>= 60 %` en `>= 3` págs., unión de guiones preservando código/tablas/listas, reflow de párrafos, viñetas OCR, marcadores de página y frontmatter YAML), `MarkdownChunker` (estimador `CharCount/4` y división semántica sin cortar tablas ni código), `LocalVisionClient` (bloqueo estricto anti-SSRF a `localhost`/`127.0.0.1`/`::1` sin `user:pass@`, cero tráfico automático, `SkiaSharp` JPEG 85 y prompt anti-alucinación) y `NotesToMarkdownService` (UTF-8 sin BOM `\n`, Tesseract a `.txt` UTF-8 sin consola, resiliencia por archivo en lote y limpieza `finally` de `%TEMP%\recast-notes-*`).
+  3. **Integración completa:** habilitado `JPG/PNG/WEBP/HEIC/TIFF/BMP → .md` en `FormatCompatibilityRegistry` y `UniversalConversionRouter`; registrado `WorkflowStepKind.NotesToMarkdown` en `Core/Workflows` (con bloqueo de `apiKey`/`visionApiKey` en `WorkflowStore.SanitizeForPersistence`); nueva vista dedicada **«Apuntes → MD»** (`NotesToMarkdownView` + `NotesToMarkdownViewModel`, 0 HEX hardcodeados verificados por `ThemeCatalogTests`, vista previa + contador de tokens + botón **Copiar Markdown** en 1 clic).
+  4. **Verificación:** `scripts/check.ps1` **128/128 pruebas xUnit en verde (0 errores, 0 advertencias)** + prueba real local sobre PDF de 68 páginas (`1,38 s`) y PNG español OCR (`0,37 s`, `áéíóúñ¿¡` intactos, 0 ventanas CMD, 0 temporales filtrados) + smoke test `Recast.exe`.
+
 ---
 
 ## 2. Qué queda pendiente
-- Revisar `02_SPEC_APUNTES_A_MARKDOWN_IA.md` para la siguiente iteración en `dev`.
+- Revisión del usuario sobre el módulo «Apuntes → Markdown (IA)» en `dev` antes de fusionar a `main` y publicar la siguiente versión.
 
 ---
 
