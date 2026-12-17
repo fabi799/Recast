@@ -96,7 +96,7 @@ public sealed class PdfSecurityServiceTests : IDisposable
         var discovery = new EngineDiscoveryService(portableBinDirectory: Path.Combine(_tempDir, "empty-bin"), pathOverride: string.Empty);
         var redaction = new PdfRedactionService(discovery);
 
-        var report = await redaction.RedactAsync(input, output, new PdfRedactionOptions(["SECRET_TOKEN_9941"]));
+        var report = await redaction.RedactAsync(input, output, new PdfRedactionOptions(["SECRET_TOKEN_9941"], AllowTextOnlyFallback: true));
 
         Assert.True(report.Operation.Success, report.Operation.Message);
         Assert.True(report.VerifiedZeroLeak);

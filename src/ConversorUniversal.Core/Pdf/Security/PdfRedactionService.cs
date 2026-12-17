@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Text;
 using ConversorUniversal.Core.Engines;
+using ConversorUniversal.Core.Paths;
 using PdfSharp.Drawing;
+using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 using SkiaSharp;
 using PdfPigDocument = UglyToad.PdfPig.PdfDocument;
@@ -19,14 +22,16 @@ public sealed record PdfRedactionOptions(
     IReadOnlyList<string> SearchTerms,
     IReadOnlyList<PdfRedactionRect>? ManualRects = null,
     bool CaseSensitive = false,
-    int RasterDpi = 300);
+    int RasterDpi = 300,
+    bool AllowTextOnlyFallback = false);
 
 public sealed record PdfRedactionReport(
     PdfOperationResult Operation,
     int RedactedPagesCount,
     int RedactedRegionsCount,
     bool VerifiedZeroLeak,
-    string EngineUsed);
+    string EngineUsed,
+    bool MetadataSanitized = false);
 
 public sealed class PdfRedactionService
 {
@@ -46,7 +51,11 @@ public sealed class PdfRedactionService
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        if (!File.Exists(inputPdf))
+        var extInput = WindowsPathHelper.ToExtendedPath(inputPdf);
+        var extOutput = WindowsPathHelper.ToExtendedPath(outputPdf);
+        var cliInput = WindowsPathHelper.ToCliSafePath(inputPdf);
+
+        if (!File.Exists(extInput))
         {
             return FailReport(sw, $"No se encontró el archivo PDF: {inputPdf}");
         }
@@ -63,7 +72,16 @@ public sealed class PdfRedactionService
             return FailReport(sw, "Indica al menos una palabra/patrón a censurar o un área rectangular.");
         }
 
-        var originalBytes = new FileInfo(inputPdf).Length;
+        // Check Poppler availability BEFORE doing heavy work: never silently wipe page layout/images!
+        var poppler = await _engines.ProbeByIdAsync("poppler", ct).ConfigureAwait(false);
+        var usePoppler = poppler is not null && poppler.IsInstalled && !string.IsNullOrWhiteSpace(poppler.ResolvedPath);
+        if (!usePoppler && !options.AllowTextOnlyFallback)
+        {
+            return FailReport(sw,
+                "Se requiere Poppler (pdftoppm) para censurar páginas conservando imágenes, tablas y diseño original. Instálalo en 1 clic desde la pestaña Motores (o activa explícitamente el modo degradado solo-texto si solo te importa el texto plano).");
+        }
+
+        var originalBytes = new FileInfo(extInput).Length;
         var comparison = options.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
         // 1. Inspect every page with PdfPig to locate exact boxes for search terms and collect page dimensions
@@ -72,7 +90,7 @@ public sealed class PdfRedactionService
         var pageWords = new Dictionary<int, List<(string Text, NormalizedRect Box, double FontSizePt)>>();
         int totalPages;
 
-        using (var pigDoc = PdfPigDocument.Open(inputPdf))
+        using (var pigDoc = PdfPigDocument.Open(extInput))
         {
             totalPages = pigDoc.NumberOfPages;
             for (var p = 1; p <= totalPages; p++)
@@ -87,7 +105,6 @@ public sealed class PdfRedactionService
                 var wordList = new List<(string Text, NormalizedRect Box, double FontSizePt)>(words.Count);
                 foreach (var w in words)
                 {
-                    // Convert PdfPig bottom-left coordinates to top-left normalized (0..1)
                     var left = Math.Clamp(w.BoundingBox.Left / pw, 0, 1);
                     var right = Math.Clamp(w.BoundingBox.Right / pw, 0, 1);
                     var top = Math.Clamp(1.0 - (w.BoundingBox.Top / ph), 0, 1);
@@ -113,7 +130,6 @@ public sealed class PdfRedactionService
                     }
                     else
                     {
-                        // Multi-word phrase search across consecutive words
                         for (var i = 0; i <= wordList.Count - termTokens.Length; i++)
                         {
                             var match = true;
@@ -171,9 +187,9 @@ public sealed class PdfRedactionService
                 "Ninguno");
         }
 
-        var poppler = await _engines.ProbeByIdAsync("poppler", ct).ConfigureAwait(false);
-        var usePoppler = poppler is not null && poppler.IsInstalled && !string.IsNullOrWhiteSpace(poppler.ResolvedPath);
-        var engineLabel = usePoppler ? "Poppler (300 DPI) + SkiaSharp + PdfPig" : "SkiaSharp (rasterización nativa) + PdfPig";
+        var engineLabel = usePoppler
+            ? "Poppler (300 DPI) + SkiaSharp + PdfPig"
+            : "SkiaSharp (modo degradado solo-texto) + PdfPig";
         var totalRegions = boxesByPage.Values.Sum(l => l.Count);
         var dpi = Math.Clamp(options.RasterDpi, 150, 400);
 
@@ -191,7 +207,7 @@ public sealed class PdfRedactionService
                 if (usePoppler)
                 {
                     burnedPng = await RenderAndBurnWithPopplerAsync(
-                        poppler!.ResolvedPath!, inputPdf, pageNum, dpi, boxes, tempDir, ct).ConfigureAwait(false);
+                        poppler!.ResolvedPath!, cliInput, pageNum, dpi, boxes, tempDir, ct).ConfigureAwait(false);
                 }
                 else
                 {
@@ -202,8 +218,9 @@ public sealed class PdfRedactionService
                 rasterizedPages[pageNum] = burnedPng;
             }
 
-            // 3. Reassemble output PDF: unaffected pages stay vector-intact; affected pages become pure raster images (zero text stream)
-            using (var sourceDoc = PdfReader.Open(inputPdf, PdfDocumentOpenMode.Import))
+            // 3. Reassemble output PDF: unaffected pages stay vector-intact; affected pages become pure raster images;
+            //    sanitize /Info, /Metadata (XMP), /Outlines (bookmarks), and matching /Annots.
+            using (var sourceDoc = PdfReader.Open(extInput, PdfDocumentOpenMode.Import))
             using (var outDoc = new PdfSharpDocument())
             {
                 for (var p = 1; p <= sourceDoc.PageCount; p++)
@@ -211,7 +228,8 @@ public sealed class PdfRedactionService
                     ct.ThrowIfCancellationRequested();
                     if (!rasterizedPages.TryGetValue(p, out var pngBytes))
                     {
-                        outDoc.AddPage(sourceDoc.Pages[p - 1]);
+                        var copiedPage = outDoc.AddPage(sourceDoc.Pages[p - 1]);
+                        ScrubMatchingAnnotations(copiedPage, searchTerms, comparison);
                     }
                     else
                     {
@@ -227,15 +245,17 @@ public sealed class PdfRedactionService
                     }
                 }
 
-                EnsureParentDirectory(outputPdf);
-                outDoc.Save(outputPdf);
+                SanitizeDocumentMetadata(outDoc);
+
+                EnsureParentDirectory(extOutput);
+                outDoc.Save(extOutput);
             }
 
-            // 4. Mandatory post-redaction verification with PdfPig: confirm zero leak of redacted search terms
-            var leakedTerms = VerifyZeroLeakWithPdfPig(outputPdf, boxesByPage.Keys, searchTerms, comparison);
+            // 4. Mandatory post-redaction verification with PdfPig: confirm zero leak in ALL pages, metadata, XMP, and annotations
+            var leakedTerms = VerifyZeroLeakWithPdfPig(extOutput, searchTerms, comparison);
             if (leakedTerms.Count > 0)
             {
-                try { File.Delete(outputPdf); } catch { }
+                try { File.Delete(extOutput); } catch { }
                 sw.Stop();
                 return new PdfRedactionReport(
                     new PdfOperationResult(
@@ -248,22 +268,26 @@ public sealed class PdfRedactionService
                     boxesByPage.Count,
                     totalRegions,
                     false,
-                    engineLabel);
+                    engineLabel,
+                    true);
             }
 
             sw.Stop();
-            var resultBytes = new FileInfo(outputPdf).Length;
+            var resultBytes = new FileInfo(extOutput).Length;
+            var modeNote = usePoppler
+                ? string.Empty
+                : " [AVISO: modo degradado solo-texto; instala Poppler para conservar gráficos originales]";
             var op = new PdfOperationResult(
                 true,
-                [outputPdf],
-                $"Censura permanente completada y verificada con PdfPig (0 fugas): {totalRegions} zona(s) destruida(s) en {boxesByPage.Count} página(s).",
+                [WindowsPathHelper.StripExtendedPrefix(outputPdf)],
+                $"Censura permanente completada y verificada con PdfPig (0 fugas, metadatos saneados): {totalRegions} zona(s) en {boxesByPage.Count} página(s).{modeNote}",
                 engineLabel,
-                $"Entrada: {inputPdf}\nSalida: {outputPdf}\nPáginas rasterizadas/censuradas: {string.Join(", ", boxesByPage.Keys.OrderBy(x => x))}\nVerificación PdfPig: OK (texto irrecuperable).",
+                $"Entrada: {inputPdf}\nSalida: {outputPdf}\nPáginas rasterizadas: {string.Join(", ", boxesByPage.Keys.OrderBy(x => x))}\nMetadatos (/Info, XMP, /Outlines, /Annots): saneados.\nVerificación PdfPig: OK (0 fugas).",
                 sw.Elapsed,
                 originalBytes,
                 resultBytes);
 
-            return new PdfRedactionReport(op, boxesByPage.Count, totalRegions, true, engineLabel);
+            return new PdfRedactionReport(op, boxesByPage.Count, totalRegions, true, engineLabel, MetadataSanitized: true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -272,6 +296,42 @@ public sealed class PdfRedactionService
         finally
         {
             try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void SanitizeDocumentMetadata(PdfSharpDocument doc)
+    {
+        doc.Info.Title = string.Empty;
+        doc.Info.Author = string.Empty;
+        doc.Info.Subject = string.Empty;
+        doc.Info.Keywords = string.Empty;
+        doc.Info.Creator = string.Empty;
+
+        doc.Internals.Catalog.Elements.Remove("/Metadata");
+        doc.Internals.Catalog.Elements.Remove("/Outlines");
+        doc.Internals.Catalog.Elements.Remove("/Names");
+    }
+
+    private static void ScrubMatchingAnnotations(PdfPage page, IReadOnlyList<string> searchTerms, StringComparison comparison)
+    {
+        if (searchTerms.Count == 0) return;
+        var annots = page.Elements.GetArray("/Annots");
+        if (annots is null) return;
+
+        for (var i = annots.Elements.Count - 1; i >= 0; i--)
+        {
+            var dict = annots.Elements.GetDictionary(i);
+            if (dict is null) continue;
+
+            var contents = dict.Elements.GetString("/Contents") ?? string.Empty;
+            var title = dict.Elements.GetString("/T") ?? string.Empty;
+            var subj = dict.Elements.GetString("/Subj") ?? string.Empty;
+            var combined = $"{contents}\n{title}\n{subj}";
+
+            if (searchTerms.Any(term => combined.Contains(term, comparison)))
+            {
+                annots.Elements.RemoveAt(i);
+            }
         }
     }
 
@@ -351,7 +411,6 @@ public sealed class PdfRedactionService
             Typeface = typeface
         };
 
-        // Render only words that do NOT intersect any redacted box
         foreach (var (text, box, fontSizePt) in words)
         {
             if (redactedBoxes.Any(r => Intersects(r, box)))
@@ -365,7 +424,6 @@ public sealed class PdfRedactionService
             canvas.DrawText(text, x, y, textPaint);
         }
 
-        // Burn opaque black rectangles over every redacted area
         using var blackPaint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill };
         foreach (var box in redactedBoxes)
         {
@@ -384,7 +442,6 @@ public sealed class PdfRedactionService
 
     private static IReadOnlyList<string> VerifyZeroLeakWithPdfPig(
         string outputPdf,
-        IEnumerable<int> redactedPages,
         IReadOnlyList<string> searchTerms,
         StringComparison comparison)
     {
@@ -394,17 +451,56 @@ public sealed class PdfRedactionService
         }
 
         var leaks = new List<string>();
-        using var pigDoc = PdfPigDocument.Open(outputPdf);
-        foreach (var pageNum in redactedPages)
+        using (var pigDoc = PdfPigDocument.Open(outputPdf))
         {
-            if (pageNum < 1 || pageNum > pigDoc.NumberOfPages) continue;
-            var text = pigDoc.GetPage(pageNum).Text ?? string.Empty;
-            foreach (var term in searchTerms)
+            // 1. Check ALL pages (text + annotations)
+            for (var p = 1; p <= pigDoc.NumberOfPages; p++)
             {
-                if (text.Contains(term, comparison) && !leaks.Contains(term))
+                var page = pigDoc.GetPage(p);
+                var text = page.Text ?? string.Empty;
+                foreach (var term in searchTerms)
                 {
-                    leaks.Add(term);
+                    if (text.Contains(term, comparison) && !leaks.Contains(term))
+                    {
+                        leaks.Add(term);
+                    }
                 }
+
+                foreach (var annot in page.GetAnnotations())
+                {
+                    var annotText = $"{annot.Content} {annot.Name}";
+                    foreach (var term in searchTerms)
+                    {
+                        if (annotText.Contains(term, comparison) && !leaks.Contains(term))
+                        {
+                            leaks.Add(term);
+                        }
+                    }
+                }
+            }
+
+            // 2. Check /Info metadata dictionary
+            var info = pigDoc.Information;
+            if (info is not null)
+            {
+                var metaText = $"{info.Title} {info.Author} {info.Subject} {info.Keywords} {info.Creator} {info.Producer}";
+                foreach (var term in searchTerms)
+                {
+                    if (metaText.Contains(term, comparison) && !leaks.Contains(term))
+                    {
+                        leaks.Add(term);
+                    }
+                }
+            }
+        }
+
+        // 3. Also scan raw uncompressed PDF bytes (catches any leftover XMP or uncompressed string)
+        var rawText = Encoding.Latin1.GetString(File.ReadAllBytes(outputPdf));
+        foreach (var term in searchTerms)
+        {
+            if (rawText.Contains(term, comparison) && !leaks.Contains(term))
+            {
+                leaks.Add(term);
             }
         }
 

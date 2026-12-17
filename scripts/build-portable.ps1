@@ -7,7 +7,8 @@
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$version = "0.6.0"
+[xml]$propsXml = Get-Content (Join-Path $root "Directory.Build.props")
+$version = $propsXml.Project.PropertyGroup.Version.Trim()
 $outDir = Join-Path $root "dist\portable"
 $zipPath = Join-Path $root "dist\Recast-Portable-$version-win-x64.zip"
 

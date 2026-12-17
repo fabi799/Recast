@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using ConversorUniversal.Core.Paths;
 using PdfSharp.Drawing;
 using PdfSharp.Fonts;
 using PdfSharp.Pdf;
@@ -137,7 +138,9 @@ public sealed class PdfEditService
             var sw = Stopwatch.StartNew();
             try
             {
-                if (!File.Exists(inputPdf))
+                var extInput = WindowsPathHelper.ToExtendedPath(inputPdf);
+                var extOutput = WindowsPathHelper.ToExtendedPath(outputPdf);
+                if (!File.Exists(extInput))
                 {
                     return Fail(sw, $"No se encontró el archivo PDF: {inputPdf}");
                 }
@@ -148,8 +151,8 @@ public sealed class PdfEditService
                     return Fail(sw, "El ángulo de rotación debe ser 90°, 180° o 270°.");
                 }
 
-                var originalBytes = new FileInfo(inputPdf).Length;
-                using var doc = PdfReader.Open(inputPdf, PdfDocumentOpenMode.Modify);
+                var originalBytes = new FileInfo(extInput).Length;
+                using var doc = PdfReader.Open(extInput, PdfDocumentOpenMode.Modify);
                 var totalPages = doc.PageCount;
                 var targetPages = ResolveTargetPages(pageRangeSpec, totalPages);
 
@@ -160,11 +163,11 @@ public sealed class PdfEditService
                     page.Rotate = (page.Rotate + normalizedAngle) % 360;
                 }
 
-                EnsureParentDirectory(outputPdf);
-                doc.Save(outputPdf);
+                EnsureParentDirectory(extOutput);
+                doc.Save(extOutput);
                 sw.Stop();
 
-                var resultBytes = new FileInfo(outputPdf).Length;
+                var resultBytes = new FileInfo(extOutput).Length;
                 return new PdfOperationResult(
                     true,
                     [outputPdf],
@@ -538,7 +541,7 @@ public sealed class PdfEditService
                 doc.AcroForm.Elements.SetBoolean("/NeedAppearances", true);
 
                 var updatedCount = 0;
-                var flattenedStamps = new List<(int PageIndex, PdfRectangle Rect, string Text)>();
+                var flattenedStamps = new List<(int PageIndex, PdfRectangle Rect, string Text, bool IsCheckMark)>();
 
                 ApplyFieldValues(doc, doc.AcroForm.Fields, fieldValues, ref updatedCount, flattenedStamps, ct);
 
@@ -546,6 +549,7 @@ public sealed class PdfEditService
                 {
                     var font = new XFont("Arial", 10, XFontStyleEx.Regular);
                     var brush = XBrushes.Black;
+                    var checkPen = new XPen(XColors.Black, 1.5);
 
                     foreach (var group in flattenedStamps.GroupBy(s => s.PageIndex))
                     {
@@ -556,13 +560,28 @@ public sealed class PdfEditService
 
                         foreach (var stamp in group)
                         {
-                            if (string.IsNullOrEmpty(stamp.Text)) continue;
-                            // Convert PDF bottom-left Rect to PDFsharp top-left XRect
                             var x = stamp.Rect.X1 + 2;
                             var y = pageHeight - stamp.Rect.Y2;
                             var width = Math.Max(10, stamp.Rect.Width - 4);
                             var height = Math.Max(12, stamp.Rect.Height);
-                            gfx.DrawString(stamp.Text, font, brush, new XRect(x, y, width, height), XStringFormats.CenterLeft);
+
+                            if (stamp.IsCheckMark)
+                            {
+                                // Draw crisp vector checkmark (avoids missing U+2713 glyph tofu in standard Arial)
+                                var size = Math.Min(width, height);
+                                var cx = x + (width - size) / 2.0;
+                                var cy = y + (height - size) / 2.0;
+                                gfx.DrawLines(checkPen,
+                                [
+                                    new XPoint(cx + size * 0.18, cy + size * 0.55),
+                                    new XPoint(cx + size * 0.42, cy + size * 0.80),
+                                    new XPoint(cx + size * 0.85, cy + size * 0.22)
+                                ]);
+                            }
+                            else if (!string.IsNullOrEmpty(stamp.Text))
+                            {
+                                gfx.DrawString(stamp.Text, font, brush, new XRect(x, y, width, height), XStringFormats.CenterLeft);
+                            }
                         }
                     }
 
@@ -783,7 +802,7 @@ public sealed class PdfEditService
         PdfAcroField.PdfAcroFieldCollection fields,
         IReadOnlyDictionary<string, string> values,
         ref int updatedCount,
-        List<(int PageIndex, PdfRectangle Rect, string Text)> flattenedStamps,
+        List<(int PageIndex, PdfRectangle Rect, string Text, bool IsCheckMark)> flattenedStamps,
         CancellationToken ct)
     {
         for (var i = 0; i < fields.Count; i++)
@@ -804,6 +823,7 @@ public sealed class PdfEditService
             }
 
             var displayForFlatten = newValue;
+            var isCheckMark = false;
             switch (field)
             {
                 case PdfTextField tf:
@@ -815,8 +835,14 @@ public sealed class PdfEditService
                                     || newValue.Equals("sí", StringComparison.OrdinalIgnoreCase)
                                     || newValue.Equals("si", StringComparison.OrdinalIgnoreCase)
                                     || newValue.Equals("1", StringComparison.Ordinal);
-                    cb.Checked = isChecked;
-                    displayForFlatten = isChecked ? "✓" : string.Empty;
+                    var onState = cb.Elements.GetDictionary("/AP")?.Elements.GetDictionary("/N")?.Elements.Keys
+                        .FirstOrDefault(k => !string.Equals(k, "/Off", StringComparison.OrdinalIgnoreCase))
+                        ?? "/Yes";
+                    var stateName = isChecked ? new PdfName(onState) : new PdfName("/Off");
+                    cb.Elements["/V"] = stateName;
+                    cb.Elements["/AS"] = stateName;
+                    displayForFlatten = string.Empty;
+                    isCheckMark = isChecked;
                     updatedCount++;
                     break;
                 case PdfComboBoxField combo:
@@ -841,7 +867,7 @@ public sealed class PdfEditService
             if (!rect.IsZero)
             {
                 var pageIndex = FindFieldPageIndex(doc, field);
-                flattenedStamps.Add((pageIndex, rect, displayForFlatten));
+                flattenedStamps.Add((pageIndex, rect, displayForFlatten, isCheckMark));
             }
         }
     }

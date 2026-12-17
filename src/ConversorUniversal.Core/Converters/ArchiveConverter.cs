@@ -57,6 +57,7 @@ public sealed class ArchiveConverter : IFileConverter
         var sw = Stopwatch.StartNew();
         var log = new StringBuilder();
         var tempDir = Path.Combine(Path.GetTempPath(), "recast_7z_" + Guid.NewGuid().ToString("N"));
+        string? intermediateTar = null;
         var commands = new List<string>();
 
         try
@@ -103,7 +104,7 @@ public sealed class ArchiveConverter : IFileConverter
                 else
                 {
                     // Multi-file content into single-stream compressor: bundle into intermediate .tar first.
-                    var intermediateTar = Path.Combine(Path.GetTempPath(), "recast_bundle_" + Guid.NewGuid().ToString("N") + ".tar");
+                    intermediateTar = Path.Combine(Path.GetTempPath(), "recast_bundle_" + Guid.NewGuid().ToString("N") + ".tar");
                     var tarRes = await _runner.RunAsync(
                         new ProcessRunRequest(engineExecutablePath, BuildPackArgs(".tar", intermediateTar, "*"), tempDir),
                         line => { log.AppendLine(line); onLogLine?.Invoke(line); },
@@ -147,6 +148,7 @@ public sealed class ArchiveConverter : IFileConverter
         finally
         {
             try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            try { if (intermediateTar is not null && File.Exists(intermediateTar)) File.Delete(intermediateTar); } catch { }
         }
     }
 }

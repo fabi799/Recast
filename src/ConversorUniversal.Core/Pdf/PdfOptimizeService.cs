@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Paths;
+using ConversorUniversal.Core.Settings;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 
@@ -142,7 +143,7 @@ public sealed class PdfOptimizeService
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
-            http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.5.0"));
+            http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", AppVersionInfo.Current));
 
             var downloaded = new List<string>();
             for (var i = 0; i < codes.Count; i++)

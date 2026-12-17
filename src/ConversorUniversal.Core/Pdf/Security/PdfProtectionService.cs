@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
 using ConversorUniversal.Core.Engines;
+using ConversorUniversal.Core.Paths;
 
 namespace ConversorUniversal.Core.Pdf.Security;
 
@@ -12,6 +16,7 @@ public sealed record PdfProtectionOptions(
 
 public sealed class PdfProtectionService
 {
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly EngineDiscoveryService _engines;
     private readonly ProcessRunner _runner;
 
@@ -21,14 +26,22 @@ public sealed class PdfProtectionService
         _runner = runner ?? new ProcessRunner();
     }
 
-    public static (IReadOnlyList<string> Args, IReadOnlySet<int> SensitiveIndices, IReadOnlyList<string> Secrets)
-        BuildEncryptArgs(string inputPdf, string outputPdf, PdfProtectionOptions options)
+    /// <summary>
+    /// Builds one-argument-per-line entries for a QPDF @argsfile so plaintext passwords
+    /// are NEVER exposed in OS process command-line arguments.
+    /// </summary>
+    public static IReadOnlyList<string> BuildEncryptArgsFileLines(
+        string inputPdf,
+        string outputPdf,
+        PdfProtectionOptions options)
     {
         var userPw = options.UserPassword ?? string.Empty;
         var ownerPw = string.IsNullOrEmpty(options.OwnerPassword) ? userPw : options.OwnerPassword;
+        var cliInput = WindowsPathHelper.ToCliSafePath(inputPdf);
+        var cliOutput = WindowsPathHelper.ToCliSafePath(outputPdf);
 
-        var args = new List<string>
-        {
+        return
+        [
             "--encrypt",
             userPw,
             ownerPw,
@@ -37,15 +50,17 @@ public sealed class PdfProtectionService
             $"--extract={(options.AllowCopyText ? "y" : "n")}",
             $"--modify={(options.AllowModify ? "all" : "none")}",
             "--",
-            inputPdf,
-            outputPdf
-        };
+            cliInput,
+            cliOutput
+        ];
+    }
 
+    public static (IReadOnlyList<string> Args, IReadOnlySet<int> SensitiveIndices, IReadOnlyList<string> Secrets)
+        BuildEncryptArgs(string inputPdf, string outputPdf, PdfProtectionOptions options)
+    {
+        var args = BuildEncryptArgsFileLines(inputPdf, outputPdf, options);
         var sensitiveIndices = new HashSet<int> { 1, 2 };
-        var secrets = new List<string>();
-        if (!string.IsNullOrEmpty(userPw)) secrets.Add(userPw);
-        if (!string.IsNullOrEmpty(ownerPw) && !secrets.Contains(ownerPw)) secrets.Add(ownerPw);
-
+        var secrets = CollectSecrets(options.UserPassword, options.OwnerPassword);
         return (args, sensitiveIndices, secrets);
     }
 
@@ -56,7 +71,10 @@ public sealed class PdfProtectionService
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        if (!File.Exists(inputPdf))
+        var extInput = WindowsPathHelper.ToExtendedPath(inputPdf);
+        var extOutput = WindowsPathHelper.ToExtendedPath(outputPdf);
+
+        if (!File.Exists(extInput))
         {
             return Fail(sw, $"No se encontró el archivo PDF: {inputPdf}");
         }
@@ -73,41 +91,55 @@ public sealed class PdfProtectionService
                 "Se requiere el motor QPDF para aplicar cifrado AES-256 real. Instálalo en 1 clic desde la pestaña Motores (nunca se simula con RC4).");
         }
 
-        var originalBytes = new FileInfo(inputPdf).Length;
-        EnsureParentDirectory(outputPdf);
+        var originalBytes = new FileInfo(extInput).Length;
+        EnsureParentDirectory(extOutput);
 
-        var (args, sensitiveIndices, secrets) = BuildEncryptArgs(inputPdf, outputPdf, options);
-        var req = new ProcessRunRequest(
-            qpdf.ResolvedPath,
-            args,
-            SensitiveArgumentIndices: sensitiveIndices,
-            SecretsToMask: secrets);
+        var argsLines = BuildEncryptArgsFileLines(inputPdf, outputPdf, options);
+        var secrets = CollectSecrets(options.UserPassword, options.OwnerPassword);
+        var maskedDisplay = ProcessRunner.FormatCommandLine(qpdf.ResolvedPath, argsLines, new HashSet<int> { 1, 2 }, secrets);
 
-        var run = await _runner.RunAsync(req, cancellationToken: ct).ConfigureAwait(false);
-        sw.Stop();
-
-        if (!run.IsSuccess || !File.Exists(outputPdf))
+        string? tempArgsFile = null;
+        try
         {
-            var err = string.IsNullOrWhiteSpace(run.StdErr) ? run.StdOut : run.StdErr;
-            return new PdfOperationResult(
-                false,
-                [],
-                $"QPDF no pudo proteger el PDF: {err}",
-                run.CommandLineDisplay,
-                $"{run.StdOut}\n{run.StdErr}".Trim(),
-                sw.Elapsed);
-        }
+            // Write @argsfile with restricted ACL and NO trailing newline (QPDF treats each line as an exact argv entry)
+            var fileBody = string.Join("\n", argsLines);
+            tempArgsFile = await WriteRestrictedTempSecretFileAsync("recast-qpdf-enc", fileBody, ct).ConfigureAwait(false);
 
-        var resultBytes = new FileInfo(outputPdf).Length;
-        return new PdfOperationResult(
-            true,
-            [outputPdf],
-            "PDF cifrado con AES-256 real correctamente.",
-            run.CommandLineDisplay,
-            $"{run.StdOut}\n{run.StdErr}".Trim(),
-            sw.Elapsed,
-            originalBytes,
-            resultBytes);
+            var req = new ProcessRunRequest(
+                qpdf.ResolvedPath,
+                ["@" + tempArgsFile],
+                SecretsToMask: secrets);
+
+            var run = await _runner.RunAsync(req, cancellationToken: ct).ConfigureAwait(false);
+            sw.Stop();
+
+            if (!run.IsSuccess || !File.Exists(extOutput))
+            {
+                var err = string.IsNullOrWhiteSpace(run.StdErr) ? run.StdOut : run.StdErr;
+                return new PdfOperationResult(
+                    false,
+                    [],
+                    $"QPDF no pudo proteger el PDF: {err}",
+                    maskedDisplay,
+                    $"{run.StdOut}\n{run.StdErr}".Trim(),
+                    sw.Elapsed);
+            }
+
+            var resultBytes = new FileInfo(extOutput).Length;
+            return new PdfOperationResult(
+                true,
+                [WindowsPathHelper.StripExtendedPrefix(outputPdf)],
+                "PDF cifrado con AES-256 real correctamente (argumentos vía @argsfile protegido).",
+                maskedDisplay,
+                $"{run.StdOut}\n{run.StdErr}".Trim(),
+                sw.Elapsed,
+                originalBytes,
+                resultBytes);
+        }
+        finally
+        {
+            SecureDeleteTempFile(tempArgsFile);
+        }
     }
 
     public async Task<PdfOperationResult> UnlockAsync(
@@ -117,7 +149,10 @@ public sealed class PdfProtectionService
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        if (!File.Exists(inputPdf))
+        var extInput = WindowsPathHelper.ToExtendedPath(inputPdf);
+        var extOutput = WindowsPathHelper.ToExtendedPath(outputPdf);
+
+        if (!File.Exists(extInput))
         {
             return Fail(sw, $"No se encontró el archivo PDF: {inputPdf}");
         }
@@ -129,8 +164,8 @@ public sealed class PdfProtectionService
                 "Se requiere el motor QPDF para desbloquear PDFs protegidos. Instálalo en 1 clic desde la pestaña Motores.");
         }
 
-        var originalBytes = new FileInfo(inputPdf).Length;
-        EnsureParentDirectory(outputPdf);
+        var originalBytes = new FileInfo(extInput).Length;
+        EnsureParentDirectory(extOutput);
 
         string? tempPasswordFile = null;
         try
@@ -140,15 +175,15 @@ public sealed class PdfProtectionService
 
             if (!string.IsNullOrEmpty(knownPassword))
             {
-                tempPasswordFile = Path.Combine(Path.GetTempPath(), $"recast-qpdf-pw-{Guid.NewGuid():N}.tmp");
-                await File.WriteAllTextAsync(tempPasswordFile, knownPassword, ct).ConfigureAwait(false);
+                tempPasswordFile = await WriteRestrictedTempSecretFileAsync("recast-qpdf-pw", knownPassword, ct).ConfigureAwait(false);
                 args.Add($"--password-file={tempPasswordFile}");
                 secrets.Add(knownPassword);
             }
 
             args.Add("--decrypt");
-            args.Add(inputPdf);
-            args.Add(outputPdf);
+            args.Add("--");
+            args.Add(WindowsPathHelper.ToCliSafePath(inputPdf));
+            args.Add(WindowsPathHelper.ToCliSafePath(outputPdf));
 
             var req = new ProcessRunRequest(
                 qpdf.ResolvedPath,
@@ -158,7 +193,7 @@ public sealed class PdfProtectionService
             var run = await _runner.RunAsync(req, cancellationToken: ct).ConfigureAwait(false);
             sw.Stop();
 
-            if (!run.IsSuccess || !File.Exists(outputPdf))
+            if (!run.IsSuccess || !File.Exists(extOutput))
             {
                 var err = string.IsNullOrWhiteSpace(run.StdErr) ? run.StdOut : run.StdErr;
                 return new PdfOperationResult(
@@ -170,10 +205,10 @@ public sealed class PdfProtectionService
                     sw.Elapsed);
             }
 
-            var resultBytes = new FileInfo(outputPdf).Length;
+            var resultBytes = new FileInfo(extOutput).Length;
             return new PdfOperationResult(
                 true,
-                [outputPdf],
+                [WindowsPathHelper.StripExtendedPrefix(outputPdf)],
                 "PDF desbloqueado y restricciones eliminadas correctamente.",
                 run.CommandLineDisplay,
                 $"{run.StdOut}\n{run.StdErr}".Trim(),
@@ -183,21 +218,87 @@ public sealed class PdfProtectionService
         }
         finally
         {
-            if (tempPasswordFile is not null)
+            SecureDeleteTempFile(tempPasswordFile);
+        }
+    }
+
+    public static async Task<string> WriteRestrictedTempSecretFileAsync(string prefix, string content, CancellationToken ct = default)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}.tmp");
+        await File.WriteAllTextAsync(path, content, Utf8NoBom, ct).ConfigureAwait(false);
+
+        if (OperatingSystem.IsWindows())
+        {
+            try
             {
-                try
+                var fileInfo = new FileInfo(path);
+                var security = new FileSecurity();
+                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                var currentUser = WindowsIdentity.GetCurrent().User;
+                if (currentUser is not null)
                 {
-                    if (File.Exists(tempPasswordFile))
-                    {
-                        File.Delete(tempPasswordFile);
-                    }
-                }
-                catch
-                {
-                    // Best-effort cleanup of temp password file.
+                    security.AddAccessRule(new FileSystemAccessRule(
+                        currentUser,
+                        FileSystemRights.FullControl,
+                        AccessControlType.Allow));
+                    fileInfo.SetAccessControl(security);
                 }
             }
+            catch
+            {
+                // Best-effort ACL tightening on restricted filesystems (e.g. FAT32/exFAT).
+            }
         }
+
+        return path;
+    }
+
+    public static void SecureDeleteTempFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var len = new FileInfo(path).Length;
+            if (len > 0)
+            {
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
+                var zeros = new byte[Math.Min(len, 4096)];
+                long remaining = len;
+                while (remaining > 0)
+                {
+                    var toWrite = (int)Math.Min(remaining, zeros.Length);
+                    fs.Write(zeros, 0, toWrite);
+                    remaining -= toWrite;
+                }
+
+                fs.Flush(flushToDisk: true);
+            }
+        }
+        catch
+        {
+            // Proceed to delete even if overwrite failed.
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch
+        {
+            // Best-effort cleanup.
+        }
+    }
+
+    private static IReadOnlyList<string> CollectSecrets(string? userPw, string? ownerPw)
+    {
+        var secrets = new List<string>();
+        if (!string.IsNullOrEmpty(userPw)) secrets.Add(userPw);
+        if (!string.IsNullOrEmpty(ownerPw) && !secrets.Contains(ownerPw)) secrets.Add(ownerPw);
+        return secrets;
     }
 
     private static void EnsureParentDirectory(string path)

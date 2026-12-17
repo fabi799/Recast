@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
@@ -24,6 +25,27 @@ public sealed record ProcessRunResult(
 public sealed class ProcessRunner
 {
     public const string SecretPlaceholder = "******";
+    private static readonly ConcurrentDictionary<int, Process> ActiveProcesses = new();
+
+    public static void KillAllActiveProcesses()
+    {
+        foreach (var kvp in ActiveProcesses)
+        {
+            try
+            {
+                if (!kvp.Value.HasExited)
+                {
+                    kvp.Value.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Ignore race conditions during shutdown.
+            }
+        }
+
+        ActiveProcesses.Clear();
+    }
 
     public static string FormatCommandLine(
         string executable,
@@ -123,6 +145,7 @@ public sealed class ProcessRunner
             onOutputLine?.Invoke(safeLine);
         };
 
+        var pid = -1;
         try
         {
             if (!process.Start())
@@ -130,6 +153,9 @@ public sealed class ProcessRunner
                 sw.Stop();
                 return new ProcessRunResult(-1, string.Empty, "No se pudo iniciar el proceso.", commandDisplay, sw.Elapsed, false);
             }
+
+            pid = process.Id;
+            ActiveProcesses[pid] = process;
         }
         catch (Exception ex)
         {
@@ -174,6 +200,13 @@ public sealed class ProcessRunner
                 commandDisplay,
                 sw.Elapsed,
                 true);
+        }
+        finally
+        {
+            if (pid > 0)
+            {
+                ActiveProcesses.TryRemove(pid, out _);
+            }
         }
     }
 

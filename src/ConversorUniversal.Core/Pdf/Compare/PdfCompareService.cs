@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using ConversorUniversal.Core.Engines;
+using ConversorUniversal.Core.Paths;
 using SkiaSharp;
 using UglyToad.PdfPig;
 
@@ -67,7 +68,9 @@ public sealed class PdfCompareService
         return Task.Run(() =>
         {
             var sw = Stopwatch.StartNew();
-            if (!File.Exists(pdfAPath) || !File.Exists(pdfBPath))
+            var extA = WindowsPathHelper.ToExtendedPath(pdfAPath);
+            var extB = WindowsPathHelper.ToExtendedPath(pdfBPath);
+            if (!File.Exists(extA) || !File.Exists(extB))
             {
                 sw.Stop();
                 return new PdfCompareResult(
@@ -77,8 +80,8 @@ public sealed class PdfCompareService
 
             try
             {
-                var linesPerPageA = ExtractPageLines(pdfAPath, ct);
-                var linesPerPageB = ExtractPageLines(pdfBPath, ct);
+                var linesPerPageA = ExtractPageLines(extA, ct);
+                var linesPerPageB = ExtractPageLines(extB, ct);
 
                 var maxPages = Math.Max(linesPerPageA.Count, linesPerPageB.Count);
                 var pageDiffs = new List<PdfPageDiff>(maxPages);
@@ -91,7 +94,7 @@ public sealed class PdfCompareService
                     var a = p <= linesPerPageA.Count ? linesPerPageA[p - 1] : [];
                     var b = p <= linesPerPageB.Count ? linesPerPageB[p - 1] : [];
 
-                    var diffLines = ComputeLcsDiff(a, b, p);
+                    var diffLines = ComputeLcsDiff(a, b, p, ct);
                     var added = diffLines.Count(l => l.Kind == PdfDiffLineKind.Added);
                     var removed = diffLines.Count(l => l.Kind == PdfDiffLineKind.Removed);
 
@@ -245,11 +248,13 @@ public sealed class PdfCompareService
 
         var clampedDpi = Math.Clamp(dpi, 96, 300);
 
+        var cliA = WindowsPathHelper.ToCliSafePath(pdfAPath);
+        var cliB = WindowsPathHelper.ToCliSafePath(pdfBPath);
         var runA = await _runner.RunAsync(new ProcessRunRequest(poppler.ResolvedPath,
-            ["-png", "-r", clampedDpi.ToString(), "-f", pageNumber.ToString(), "-l", pageNumber.ToString(), "-singlefile", pdfAPath, prefixA]),
+            ["-png", "-r", clampedDpi.ToString(), "-f", pageNumber.ToString(), "-l", pageNumber.ToString(), "-singlefile", cliA, prefixA]),
             cancellationToken: ct).ConfigureAwait(false);
         var runB = await _runner.RunAsync(new ProcessRunRequest(poppler.ResolvedPath,
-            ["-png", "-r", clampedDpi.ToString(), "-f", pageNumber.ToString(), "-l", pageNumber.ToString(), "-singlefile", pdfBPath, prefixB]),
+            ["-png", "-r", clampedDpi.ToString(), "-f", pageNumber.ToString(), "-l", pageNumber.ToString(), "-singlefile", cliB, prefixB]),
             cancellationToken: ct).ConfigureAwait(false);
 
         var pngA = prefixA + ".png";
@@ -388,75 +393,112 @@ public sealed class PdfCompareService
     private static IReadOnlyList<PdfDiffLine> ComputeLcsDiff(
         IReadOnlyList<string> a,
         IReadOnlyList<string> b,
-        int pageNumber)
+        int pageNumber,
+        CancellationToken ct)
     {
         var m = a.Count;
         var n = b.Count;
 
-        // Guard against huge pages blowing up O(m*n) memory
-        if (m * n > 2_000_000)
+        // 1. Trim identical leading prefix and trailing suffix in O(N) — avoids any DP allocation on unchanged pages!
+        var prefix = 0;
+        while (prefix < m && prefix < n && string.Equals(a[prefix], b[prefix], StringComparison.Ordinal))
         {
-            var fallback = new List<PdfDiffLine>(m + n);
-            var setB = new HashSet<string>(b, StringComparer.Ordinal);
-            var setA = new HashSet<string>(a, StringComparer.Ordinal);
-            foreach (var line in a)
+            prefix++;
+        }
+
+        var suffix = 0;
+        while (suffix < (m - prefix) && suffix < (n - prefix) &&
+               string.Equals(a[m - 1 - suffix], b[n - 1 - suffix], StringComparison.Ordinal))
+        {
+            suffix++;
+        }
+
+        var midM = m - prefix - suffix;
+        var midN = n - prefix - suffix;
+
+        var diff = new List<PdfDiffLine>(Math.Max(m, n));
+        for (var i = 0; i < prefix; i++)
+        {
+            diff.Add(new PdfDiffLine(PdfDiffLineKind.Unchanged, a[i], pageNumber));
+        }
+
+        if (midM == 0 && midN == 0)
+        {
+            // Entire page is identical!
+            return diff;
+        }
+
+        // 2. Tight memory cap (<= 1 MB DP matrix) for massive single-page diffs
+        if ((long)midM * midN > 250_000)
+        {
+            var setB = new HashSet<string>(StringComparer.Ordinal);
+            for (var j = prefix; j < prefix + midN; j++) setB.Add(b[j]);
+            var setA = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = prefix; i < prefix + midM; i++) setA.Add(a[i]);
+
+            for (var i = prefix; i < prefix + midM; i++)
             {
-                fallback.Add(new PdfDiffLine(setB.Contains(line) ? PdfDiffLineKind.Unchanged : PdfDiffLineKind.Removed, line, pageNumber));
+                diff.Add(new PdfDiffLine(setB.Contains(a[i]) ? PdfDiffLineKind.Unchanged : PdfDiffLineKind.Removed, a[i], pageNumber));
             }
 
-            foreach (var line in b)
+            for (var j = prefix; j < prefix + midN; j++)
             {
-                if (!setA.Contains(line))
+                if (!setA.Contains(b[j]))
                 {
-                    fallback.Add(new PdfDiffLine(PdfDiffLineKind.Added, line, pageNumber));
+                    diff.Add(new PdfDiffLine(PdfDiffLineKind.Added, b[j], pageNumber));
+                }
+            }
+        }
+        else
+        {
+            var dp = new int[midM + 1, midN + 1];
+            for (var i = midM - 1; i >= 0; i--)
+            {
+                if ((i & 63) == 0) ct.ThrowIfCancellationRequested();
+                for (var j = midN - 1; j >= 0; j--)
+                {
+                    dp[i, j] = string.Equals(a[prefix + i], b[prefix + j], StringComparison.Ordinal)
+                        ? dp[i + 1, j + 1] + 1
+                        : Math.Max(dp[i + 1, j], dp[i, j + 1]);
                 }
             }
 
-            return fallback;
-        }
-
-        var dp = new int[m + 1, n + 1];
-        for (var i = m - 1; i >= 0; i--)
-        {
-            for (var j = n - 1; j >= 0; j--)
+            var ia = 0;
+            var ib = 0;
+            while (ia < midM && ib < midN)
             {
-                dp[i, j] = string.Equals(a[i], b[j], StringComparison.Ordinal)
-                    ? dp[i + 1, j + 1] + 1
-                    : Math.Max(dp[i + 1, j], dp[i, j + 1]);
+                if (string.Equals(a[prefix + ia], b[prefix + ib], StringComparison.Ordinal))
+                {
+                    diff.Add(new PdfDiffLine(PdfDiffLineKind.Unchanged, a[prefix + ia], pageNumber));
+                    ia++;
+                    ib++;
+                }
+                else if (dp[ia + 1, ib] >= dp[ia, ib + 1])
+                {
+                    diff.Add(new PdfDiffLine(PdfDiffLineKind.Removed, a[prefix + ia], pageNumber));
+                    ia++;
+                }
+                else
+                {
+                    diff.Add(new PdfDiffLine(PdfDiffLineKind.Added, b[prefix + ib], pageNumber));
+                    ib++;
+                }
+            }
+
+            while (ia < midM)
+            {
+                diff.Add(new PdfDiffLine(PdfDiffLineKind.Removed, a[prefix + ia++], pageNumber));
+            }
+
+            while (ib < midN)
+            {
+                diff.Add(new PdfDiffLine(PdfDiffLineKind.Added, b[prefix + ib++], pageNumber));
             }
         }
 
-        var diff = new List<PdfDiffLine>(Math.Max(m, n));
-        var ia = 0;
-        var ib = 0;
-        while (ia < m && ib < n)
+        for (var i = m - suffix; i < m; i++)
         {
-            if (string.Equals(a[ia], b[ib], StringComparison.Ordinal))
-            {
-                diff.Add(new PdfDiffLine(PdfDiffLineKind.Unchanged, a[ia], pageNumber));
-                ia++;
-                ib++;
-            }
-            else if (dp[ia + 1, ib] >= dp[ia, ib + 1])
-            {
-                diff.Add(new PdfDiffLine(PdfDiffLineKind.Removed, a[ia], pageNumber));
-                ia++;
-            }
-            else
-            {
-                diff.Add(new PdfDiffLine(PdfDiffLineKind.Added, b[ib], pageNumber));
-                ib++;
-            }
-        }
-
-        while (ia < m)
-        {
-            diff.Add(new PdfDiffLine(PdfDiffLineKind.Removed, a[ia++], pageNumber));
-        }
-
-        while (ib < n)
-        {
-            diff.Add(new PdfDiffLine(PdfDiffLineKind.Added, b[ib++], pageNumber));
+            diff.Add(new PdfDiffLine(PdfDiffLineKind.Unchanged, a[i], pageNumber));
         }
 
         return diff;

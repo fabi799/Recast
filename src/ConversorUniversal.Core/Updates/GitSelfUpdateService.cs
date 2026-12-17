@@ -302,7 +302,7 @@ public sealed class GitSelfUpdateService
             try
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.2.0"));
+                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", AppVersionInfo.Current));
 
                 using var response = await http.GetAsync(apiUrl, ct).ConfigureAwait(false);
                 var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -484,7 +484,7 @@ public sealed class GitSelfUpdateService
             {
                 Emit($"Descargando {check.DownloadAssetUrl} ...");
                 using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.3.1"));
+                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", AppVersionInfo.Current));
 
                 var fileName = Path.GetFileName(new Uri(check.DownloadAssetUrl).LocalPath);
                 var downloadPath = Path.Combine(StagingDirectory, fileName);
