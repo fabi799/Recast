@@ -131,10 +131,12 @@ public static class FormatCompatibilityRegistry
 
     private static readonly FormatTargetOption[] PdfTargets =
     [
-        new(".png", "PNG (Fase 4)", MediaCategory.Image, ConversionRoute.PdfUpcoming, "poppler", false),
-        new(".jpg", "JPG (Fase 4)", MediaCategory.Image, ConversionRoute.PdfUpcoming, "poppler", false),
-        new(".docx", "DOCX (Fase 4)", MediaCategory.Document, ConversionRoute.PdfUpcoming, "libreoffice", false),
-        new(".md", "Markdown (Fase 4)", MediaCategory.Document, ConversionRoute.PdfUpcoming, "pandoc", false)
+        new(".md", "Markdown (nativo)", MediaCategory.Document, ConversionRoute.PdfFromConverter, null, true),
+        new(".xlsx", "Excel XLSX (nativo)", MediaCategory.Document, ConversionRoute.PdfFromConverter, null, true),
+        new(".png", "PNG", MediaCategory.Image, ConversionRoute.PdfFromConverter, "poppler", true),
+        new(".jpg", "JPG", MediaCategory.Image, ConversionRoute.PdfFromConverter, "poppler", true),
+        new(".docx", "Word DOCX", MediaCategory.Document, ConversionRoute.PdfFromConverter, "libreoffice", true),
+        new(".pptx", "PowerPoint PPTX", MediaCategory.Document, ConversionRoute.PdfFromConverter, "libreoffice", true)
     ];
 
     private static readonly HashSet<string> RemuxableVideoContainers = new(StringComparer.OrdinalIgnoreCase)

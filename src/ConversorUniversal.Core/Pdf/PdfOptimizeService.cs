@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Http.Headers;
 using System.Text;
 using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Paths;
@@ -50,10 +51,147 @@ public sealed class PdfOptimizeService
         return ["--warning-exit-0", inputPath, outputPath];
     }
 
-    public static IReadOnlyList<string> BuildTesseractOcrPageArgs(string pageImagePath, string outputPrefix, string language)
+    public static string? ResolveTessdataDirectory(string enginesBinDir, string? tesseractExePath)
+    {
+        var candidates = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(enginesBinDir))
+        {
+            candidates.Add(Path.Combine(enginesBinDir, "tessdata"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(tesseractExePath))
+        {
+            var tessRoot = Path.GetDirectoryName(tesseractExePath);
+            if (!string.IsNullOrWhiteSpace(tessRoot))
+            {
+                candidates.Add(Path.Combine(tessRoot, "tessdata"));
+            }
+        }
+
+        var envPrefix = Environment.GetEnvironmentVariable("TESSDATA_PREFIX");
+        if (!string.IsNullOrWhiteSpace(envPrefix))
+        {
+            candidates.Add(envPrefix);
+            candidates.Add(Path.Combine(envPrefix, "tessdata"));
+        }
+
+        foreach (var dir in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*.traineddata").Any())
+            {
+                return dir;
+            }
+        }
+
+        return candidates.FirstOrDefault(Directory.Exists);
+    }
+
+    public static IReadOnlyList<string> FindMissingLanguages(string languageSpec, string? tessdataDir)
+    {
+        var codes = (string.IsNullOrWhiteSpace(languageSpec) ? "spa" : languageSpec)
+            .Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (string.IsNullOrWhiteSpace(tessdataDir) || !Directory.Exists(tessdataDir))
+        {
+            return codes;
+        }
+
+        return codes
+            .Where(code => !File.Exists(Path.Combine(tessdataDir, code + ".traineddata")))
+            .ToList();
+    }
+
+    public static IReadOnlyList<string> BuildTesseractOcrPageArgs(
+        string pageImagePath,
+        string outputPrefix,
+        string language,
+        string? tessdataDir = null)
     {
         var lang = string.IsNullOrWhiteSpace(language) ? "spa" : language.Trim();
-        return [pageImagePath, outputPrefix, "-l", lang, "pdf"];
+        var args = new List<string> { pageImagePath, outputPrefix };
+        if (!string.IsNullOrWhiteSpace(tessdataDir))
+        {
+            args.Add("--tessdata-dir");
+            args.Add(tessdataDir);
+        }
+
+        args.Add("-l");
+        args.Add(lang);
+        args.Add("pdf");
+        return args;
+    }
+
+    public async Task<PdfOperationResult> DownloadTrainedDataAsync(
+        string languageSpec,
+        string enginesBinDir,
+        Action<double, string>? onProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var sw = Stopwatch.StartNew();
+        var codes = (string.IsNullOrWhiteSpace(languageSpec) ? "spa" : languageSpec)
+            .Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var tessdataDir = Path.Combine(enginesBinDir, "tessdata");
+        Directory.CreateDirectory(tessdataDir);
+
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.5.0"));
+
+            var downloaded = new List<string>();
+            for (var i = 0; i < codes.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var code = codes[i].ToLowerInvariant();
+                var dest = Path.Combine(tessdataDir, $"{code}.traineddata");
+                if (File.Exists(dest))
+                {
+                    downloaded.Add(dest);
+                    continue;
+                }
+
+                var url = $"https://github.com/tesseract-ocr/tessdata_fast/raw/main/{code}.traineddata";
+                onProgress?.Invoke(((double)i / codes.Count) * 100.0, $"Descargando modelo OCR '{code}.traineddata' en bin/tessdata/…");
+
+                using var response = await http.GetAsync(url, cancellationToken).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    sw.Stop();
+                    return new PdfOperationResult(false, [],
+                        $"No se pudo descargar el idioma '{code}.traineddata' (HTTP {(int)response.StatusCode}).",
+                        $"GET {url}", string.Empty, sw.Elapsed);
+                }
+
+                var tempFile = dest + ".tmp";
+                await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+                await using (var output = File.Create(tempFile))
+                {
+                    await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+                }
+
+                File.Move(tempFile, dest, overwrite: true);
+                downloaded.Add(dest);
+            }
+
+            onProgress?.Invoke(100, "Modelos de idioma OCR listos.");
+            sw.Stop();
+            return new PdfOperationResult(true, downloaded,
+                $"Idioma(s) OCR '{string.Join("+", codes)}' descargados en bin/tessdata/.",
+                $"download tessdata_fast ({string.Join("+", codes)})",
+                $"Carpeta: {tessdataDir}",
+                sw.Elapsed);
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            return new PdfOperationResult(false, [], $"Error al descargar modelo OCR: {ex.Message}", string.Empty, ex.ToString(), sw.Elapsed);
+        }
     }
 
     public async Task<PdfOperationResult> CompressAsync(
@@ -125,7 +263,6 @@ public sealed class PdfOptimizeService
             return new PdfOperationResult(false, [], "QPDF no pudo recuperar el archivo PDF dañado.", res.CommandLineDisplay, log, sw.Elapsed);
         }
 
-        // Respaldo Ghostscript si QPDF no está instalado
         var gsDef = EngineCatalog.All.Single(e => e.Id == "ghostscript");
         var gsStatus = await _discovery.ProbeEngineAsync(gsDef, cancellationToken).ConfigureAwait(false);
         if (gsStatus.IsInstalled && !string.IsNullOrWhiteSpace(gsStatus.ResolvedPath))
@@ -166,6 +303,21 @@ public sealed class PdfOptimizeService
             return new PdfOperationResult(false, [], "OCR PDF requiere Tesseract OCR. Instálalo desde Motores.", string.Empty, string.Empty, TimeSpan.Zero);
         }
 
+        // Blindaje OCR portable: resolver tessdata desde bin/tessdata, carpeta de Tesseract o TESSDATA_PREFIX
+        var tessdataDir = ResolveTessdataDirectory(_discovery.PortableBinDirectory, tesseract.ResolvedPath);
+        var missingLangs = FindMissingLanguages(languageCode, tessdataDir);
+        if (missingLangs.Count > 0)
+        {
+            var missingNames = string.Join(", ", missingLangs.Select(l => $"{l}.traineddata"));
+            return new PdfOperationResult(
+                false,
+                [],
+                $"Falta el modelo de idioma OCR ({missingNames}). Pulsa «Descargar idioma» para instalarlo automáticamente en bin/tessdata/.",
+                string.Empty,
+                $"tessdata buscado en: {tessdataDir ?? Path.Combine(_discovery.PortableBinDirectory, "tessdata")}",
+                TimeSpan.Zero);
+        }
+
         var tempDir = Path.Combine(Path.GetTempPath(), "recast_ocr_" + Guid.NewGuid().ToString("N"));
         var log = new StringBuilder();
 
@@ -204,7 +356,7 @@ public sealed class PdfOptimizeService
                 onProgress?.Invoke(pct, $"Reconociendo texto (página {i + 1}/{pageImages.Count})…");
 
                 var outPrefix = Path.Combine(tempDir, $"ocr_{i + 1:0000}");
-                var tessArgs = BuildTesseractOcrPageArgs(pageImages[i], outPrefix, languageCode);
+                var tessArgs = BuildTesseractOcrPageArgs(pageImages[i], outPrefix, languageCode, tessdataDir);
                 var tessRes = await _runner.RunAsync(new ProcessRunRequest(tesseract.ResolvedPath, tessArgs), cancellationToken: cancellationToken).ConfigureAwait(false);
                 log.AppendLine($"$ {tessRes.CommandLineDisplay}");
 
@@ -213,7 +365,7 @@ public sealed class PdfOptimizeService
                 {
                     sw.Stop();
                     return new PdfOperationResult(false, [],
-                        $"Tesseract falló en la página {i + 1} (verifica que el idioma '{languageCode}' esté instalado).",
+                        $"Tesseract falló en la página {i + 1}.",
                         tessRes.CommandLineDisplay, tessRes.StdErr, sw.Elapsed);
                 }
 
@@ -243,7 +395,7 @@ public sealed class PdfOptimizeService
             sw.Stop();
             return new PdfOperationResult(true, [dest.DisplayPath],
                 $"OCR local completado ({ocrPagePdfs.Count} páginas, idioma: {languageCode}).",
-                $"pdftoppm + tesseract -l {languageCode} pdf", log.ToString(), sw.Elapsed);
+                $"pdftoppm + tesseract --tessdata-dir \"{tessdataDir}\" -l {languageCode} pdf", log.ToString(), sw.Elapsed);
         }
         finally
         {

@@ -313,12 +313,18 @@
             <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickOcrPdfClick" />
           </Grid>
 
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+          <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="10">
             <StackPanel Grid.Column="0" Spacing="4">
               <TextBlock Classes="muted" FontSize="12" Text="Idioma OCR (Tesseract)" />
               <ComboBox ItemsSource="{Binding OcrLanguageOptions}" SelectedItem="{Binding OcrLanguage, Mode=TwoWay}" HorizontalAlignment="Stretch" FontFamily="{StaticResource FontMono}" />
             </StackPanel>
-            <StackPanel Grid.Column="1" Spacing="4">
+            <Button Grid.Column="1" VerticalAlignment="Bottom" IsEnabled="{Binding !IsBusy}" Command="{Binding DownloadOcrLanguageCommand}" ToolTip.Tip="Descarga el modelo .traineddata en bin/tessdata/ sin admin">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14" />
+                <TextBlock Text="Descargar idioma" />
+              </StackPanel>
+            </Button>
+            <StackPanel Grid.Column="2" Spacing="4">
               <TextBlock Classes="muted" FontSize="12" Text="Resolución de análisis" />
               <ComboBox SelectedIndex="{Binding OcrDpiIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
                 <ComboBoxItem Content="200 DPI (Rápido)" />
@@ -330,6 +336,146 @@
           <ProgressBar IsVisible="{Binding IsBusy}" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="5" Foreground="{DynamicResource BrushAccentAmber}" Background="{DynamicResource BrushBgElevated}" />
 
           <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteOcrCommand}" Content="Aplicar OCR local" />
+        </StackPanel>
+      </Border>
+
+      <!-- 8. IMÁGENES A PDF (TAMAÑO, ORIENTACIÓN, MÁRGENES) -->
+      <Grid IsVisible="{Binding IsToPdfImagesVisible}" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <WrapPanel Grid.Row="0" Orientation="Horizontal">
+          <Button Classes="primary" Margin="0,0,10,6" Content="Añadir imágenes" Click="OnPickToPdfImagesClick" />
+          <ComboBox SelectedIndex="{Binding ToPdfPageSizeIndex, Mode=TwoWay}" Width="160" Margin="0,0,8,6">
+            <ComboBoxItem Content="Ajustar a imagen" />
+            <ComboBoxItem Content="Página A4" />
+            <ComboBoxItem Content="Página Letter" />
+          </ComboBox>
+          <ComboBox SelectedIndex="{Binding ToPdfOrientationIndex, Mode=TwoWay}" Width="130" Margin="0,0,8,6">
+            <ComboBoxItem Content="Auto" />
+            <ComboBoxItem Content="Vertical" />
+            <ComboBoxItem Content="Horizontal" />
+          </ComboBox>
+          <ComboBox SelectedIndex="{Binding ToPdfMarginIndex, Mode=TwoWay}" Width="140" Margin="0,0,8,6">
+            <ComboBoxItem Content="Sin margen" />
+            <ComboBoxItem Content="Margen pequeño" />
+            <ComboBoxItem Content="Margen grande" />
+          </ComboBox>
+        </WrapPanel>
+
+        <Border Grid.Row="1" Classes="panel" Padding="0">
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding ToPdfImages}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PdfFileEntryViewModel">
+                  <Border BorderBrush="{DynamicResource BrushBorderDefault}" BorderThickness="0,0,0,1" Padding="12,9">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                      <PathIcon Grid.Column="0" Data="{StaticResource IconImage}" Width="15" Height="15" Foreground="{DynamicResource BrushAccentAmber}" />
+                      <TextBlock Grid.Column="1" Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                      <Border Grid.Column="2" Classes="badge"><TextBlock Classes="mono" FontSize="11" Text="{Binding DetailLabel}" /></Border>
+                      <Button Grid.Column="3" Classes="icon-btn" Command="{Binding $parent[UserControl].((vm:PdfSuiteViewModel)DataContext).RemoveToPdfImageCommand}" CommandParameter="{Binding}">
+                        <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Border>
+
+        <Button Grid.Row="2" Classes="primary" HorizontalAlignment="Right" Padding="18,9" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteToPdfImagesCommand}" Content="Convertir imágenes a PDF" />
+      </Grid>
+
+      <!-- 9. OFFICE Y HTML A PDF -->
+      <Border IsVisible="{Binding IsToPdfDocsVisible}" Classes="panel" Padding="20" VerticalAlignment="Top" MaxWidth="680" HorizontalAlignment="Left">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="Convierte Word/Excel/PowerPoint con LibreOffice (--headless aislado) o archivos/carpetas HTML con Microsoft Edge headless (CSS moderno)." />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding ToPdfDocPath, Mode=TwoWay}" Watermark="Selecciona documento Office, archivo HTML o carpeta web..." />
+            <Button Grid.Column="1" Content="Elegir archivo" Click="OnPickToPdfDocClick" />
+            <Button Grid.Column="2" Content="Carpeta HTML" Click="OnPickToPdfHtmlFolderClick" />
+          </Grid>
+          <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteToPdfDocsCommand}" Content="Convertir a PDF" />
+        </StackPanel>
+      </Border>
+
+      <!-- 10. PDF A JPG / PNG -->
+      <Border IsVisible="{Binding IsFromPdfImagesVisible}" Classes="panel" Padding="20" VerticalAlignment="Top" MaxWidth="680" HorizontalAlignment="Left">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding FromPdfImagesPath, Mode=TwoWay}" Watermark="Selecciona un archivo PDF..." />
+            <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickFromPdfImagesClick" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+            <StackPanel Grid.Column="0" Spacing="4">
+              <TextBlock Classes="muted" FontSize="12" Text="Modo" />
+              <ComboBox SelectedIndex="{Binding FromPdfImageModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="Renderizar páginas" />
+                <ComboBoxItem Content="Extraer imágenes incrustadas" />
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Classes="muted" FontSize="12" Text="Formato" />
+              <ComboBox SelectedIndex="{Binding FromPdfImageFormatIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="PNG (sin pérdida)" />
+                <ComboBoxItem Content="JPG" />
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Classes="muted" FontSize="12" Text="Resolución DPI" />
+              <ComboBox SelectedIndex="{Binding FromPdfImageDpiIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="150 DPI" />
+                <ComboBoxItem Content="300 DPI" />
+                <ComboBoxItem Content="600 DPI" />
+              </ComboBox>
+            </StackPanel>
+          </Grid>
+
+          <CheckBox Content="Al extraer incrustadas, conservar formato original (-all)" IsChecked="{Binding FromPdfPreserveEmbeddedOriginal, Mode=TwoWay}" />
+
+          <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteFromPdfImagesCommand}" Content="Exportar imágenes" />
+        </StackPanel>
+      </Border>
+
+      <!-- 11. PDF A WORD / POWERPOINT / EXCEL -->
+      <Border IsVisible="{Binding IsFromPdfOfficeVisible}" Classes="panel" Padding="20" VerticalAlignment="Top" MaxWidth="680" HorizontalAlignment="Left">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding FromPdfOfficePath, Mode=TwoWay}" Watermark="Selecciona un archivo PDF..." />
+            <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickFromPdfOfficeClick" />
+          </Grid>
+
+          <StackPanel Spacing="6">
+            <TextBlock Classes="muted" FontSize="12" Text="Formato de destino:" />
+            <ComboBox SelectedIndex="{Binding FromPdfOfficeTargetIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Word (.docx) — LibreOffice writer_pdf_import" />
+              <ComboBoxItem Content="PowerPoint (.pptx) — LibreOffice impress_pdf_import" />
+              <ComboBoxItem Content="Excel (.xlsx) — Extracción espacial de tablas 100 % nativa" />
+            </ComboBox>
+          </StackPanel>
+
+          <CheckBox Content="Para Excel: combinar todas las páginas en una sola hoja" IsChecked="{Binding FromPdfExcelCombineSheets, Mode=TwoWay}" />
+
+          <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteFromPdfOfficeCommand}" Content="Convertir PDF" />
+        </StackPanel>
+      </Border>
+
+      <!-- 12. PDF A PDF/A Y MARKDOWN -->
+      <Border IsVisible="{Binding IsFromPdfArchiveMdVisible}" Classes="panel" Padding="20" VerticalAlignment="Top" MaxWidth="680" HorizontalAlignment="Left">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" FontFamily="{StaticResource FontMono}" Text="{Binding FromPdfArchivePath, Mode=TwoWay}" Watermark="Selecciona un archivo PDF..." />
+            <Button Grid.Column="1" Content="Elegir PDF" Click="OnPickFromPdfArchiveClick" />
+          </Grid>
+
+          <StackPanel Spacing="6">
+            <TextBlock Classes="muted" FontSize="12" Text="Formato de destino:" />
+            <ComboBox SelectedIndex="{Binding FromPdfArchiveTargetIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Markdown (.md) — Encabezados, listas y tablas 100 % nativo" />
+              <ComboBoxItem Content="PDF/A-2b — Archivado a largo plazo (Ghostscript)" />
+            </ComboBox>
+          </StackPanel>
+
+          <Button Classes="primary" HorizontalAlignment="Right" Padding="18,8" IsEnabled="{Binding !IsBusy}" Command="{Binding ExecuteFromPdfArchiveMdCommand}" Content="Convertir PDF" />
         </StackPanel>
       </Border>
 

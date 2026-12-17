@@ -1,3 +1,4 @@
+using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Pdf;
 using Xunit;
 
@@ -22,15 +23,44 @@ public sealed class PdfOptimizeServiceTests
     }
 
     [Fact]
-    public void BuildQpdfRepairAndTesseractOcrArgs_PreserveUnicodePathsAndLanguage()
+    public void BuildQpdfRepairAndTesseractOcrArgs_PreserveUnicodePathsTessdataDirAndLanguage()
     {
         var repair = PdfOptimizeService.BuildQpdfRepairArgs(@"E:\dañado ñ.pdf", @"E:\reparado ñ.pdf");
         Assert.Contains("--warning-exit-0", repair);
         Assert.Equal(@"E:\reparado ñ.pdf", repair[^1]);
 
-        var ocr = PdfOptimizeService.BuildTesseractOcrPageArgs(@"C:\Temp\pág_1.png", @"C:\Temp\ocr_1", "spa+eng");
+        var ocr = PdfOptimizeService.BuildTesseractOcrPageArgs(@"C:\Temp\pág_1.png", @"C:\Temp\ocr_1", "spa+eng", @"E:\Recast\bin\tessdata");
+        Assert.Contains("--tessdata-dir", ocr);
+        Assert.Contains(@"E:\Recast\bin\tessdata", ocr);
         Assert.Contains("-l", ocr);
         Assert.Contains("spa+eng", ocr);
         Assert.Equal("pdf", ocr[^1]);
+    }
+
+    [Fact]
+    public void FindMissingLanguages_DetectsMissingTraineddataAndEngineCatalogAvoidsFloatingSha256()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "recast_tess_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempDir, "spa.traineddata"), "stub");
+            var missing = PdfOptimizeService.FindMissingLanguages("spa+eng", tempDir);
+            Assert.Single(missing);
+            Assert.Equal("eng", missing[0]);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+
+        // Invariante de seguridad: nunca asociar un SHA-256 fijo a una URL flotante "latest"
+        foreach (var engine in EngineCatalog.All)
+        {
+            if (!string.IsNullOrWhiteSpace(engine.ExpectedSha256) && !string.IsNullOrWhiteSpace(engine.DirectPortableApiOrUrl))
+            {
+                Assert.DoesNotContain("latest", engine.DirectPortableApiOrUrl, StringComparison.OrdinalIgnoreCase);
+            }
+        }
     }
 }

@@ -1,7 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,10 +6,12 @@ using CommunityToolkit.Mvvm.Input;
 using ConversorUniversal.Core.Engines;
 using ConversorUniversal.Core.Paths;
 using ConversorUniversal.Core.Pdf;
+using ConversorUniversal.Core.Pdf.FromPdf;
+using ConversorUniversal.Core.Pdf.ToPdf;
 
 namespace ConversorUniversal.App.ViewModels;
 
-public sealed partial class PdfPageThumbnailViewModel : ViewModelBase
+public sealed partial class PdfPageThumbnailViewModel : ViewModelBase, IDisposable
 {
     public int OriginalPageNumber { get; }
     public double WidthPoints { get; }
@@ -64,6 +63,12 @@ public sealed partial class PdfPageThumbnailViewModel : ViewModelBase
 
     public PdfPageDescriptor ToDescriptor() =>
         new(OriginalPageNumber, WidthPoints, HeightPoints, RotationDegrees, null, IsDeleted);
+
+    public void Dispose()
+    {
+        Thumbnail?.Dispose();
+        Thumbnail = null;
+    }
 }
 
 public sealed partial class PdfFileEntryViewModel : ViewModelBase
@@ -80,10 +85,12 @@ public sealed partial class PdfFileEntryViewModel : ViewModelBase
     }
 }
 
-public sealed partial class PdfSuiteViewModel : ViewModelBase
+public sealed partial class PdfSuiteViewModel : ViewModelBase, IDisposable
 {
     private readonly PdfOrganizeService _organizeService;
     private readonly PdfOptimizeService _optimizeService;
+    private readonly PdfConvertToService _convertToService;
+    private readonly PdfConvertFromService _convertFromService;
     private readonly EngineDiscoveryService _discovery;
     private readonly Func<OutputRoutingOptions> _getRouting;
     private readonly Func<string?> _getBatchFolder;
@@ -95,7 +102,6 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
     public ObservableCollection<PdfCategoryFilterViewModel> PdfCategories { get; } = [];
     public ObservableCollection<PdfToolItemViewModel> FilteredPdfTools { get; } = [];
 
-    // Herramienta activa: null = catálogo, o "merge" / "split" / "organize" / "scan" / "compress" / "repair" / "ocr"
     [ObservableProperty]
     private string? _activeToolId;
 
@@ -107,6 +113,11 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
     public bool IsCompressVisible => ActiveToolId == "compress";
     public bool IsRepairVisible => ActiveToolId == "repair";
     public bool IsOcrVisible => ActiveToolId == "ocr";
+    public bool IsToPdfImagesVisible => ActiveToolId == "to_pdf_images";
+    public bool IsToPdfDocsVisible => ActiveToolId == "to_pdf_docs";
+    public bool IsFromPdfImagesVisible => ActiveToolId == "from_pdf_images";
+    public bool IsFromPdfOfficeVisible => ActiveToolId == "from_pdf_office";
+    public bool IsFromPdfArchiveMdVisible => ActiveToolId == "from_pdf_archive_md";
 
     [ObservableProperty]
     private string _activeToolTitle = "Suite PDF";
@@ -125,68 +136,59 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
 
     public bool HasLastOutput => !string.IsNullOrWhiteSpace(LastOutputPath);
 
-    // 1. Unir PDF
+    // --- FASE 3: ORGANIZAR Y OPTIMIZAR ---
     public ObservableCollection<PdfFileEntryViewModel> MergeFiles { get; } = [];
 
-    // 2. Dividir / Extraer / Eliminar
-    [ObservableProperty]
-    private string _splitPdfPath = string.Empty;
+    [ObservableProperty] private string _splitPdfPath = string.Empty;
+    [ObservableProperty] private int _splitPageCount;
+    [ObservableProperty] private int _splitModeIndex;
+    [ObservableProperty] private string _splitRangeText = "1-2";
+    [ObservableProperty] private int _splitChunkSize = 2;
 
-    [ObservableProperty]
-    private int _splitPageCount;
-
-    [ObservableProperty]
-    private int _splitModeIndex; // 0=Rangos, 1=Cada N, 2=Sueltas, 3=Extraer, 4=Eliminar
-
-    [ObservableProperty]
-    private string _splitRangeText = "1-2";
-
-    [ObservableProperty]
-    private int _splitChunkSize = 2;
-
-    // 3. Organizador Visual
-    [ObservableProperty]
-    private string _organizePdfPath = string.Empty;
-
+    [ObservableProperty] private string _organizePdfPath = string.Empty;
     public ObservableCollection<PdfPageThumbnailViewModel> OrganizePages { get; } = [];
 
-    // 4. Escaneo / Fotos a PDF
     public ObservableCollection<PdfFileEntryViewModel> ScanImages { get; } = [];
+    [ObservableProperty] private bool _scanDeskew = true;
+    [ObservableProperty] private bool _scanAutoCrop = true;
+    [ObservableProperty] private bool _scanEnhanceContrast = true;
 
-    [ObservableProperty]
-    private bool _scanDeskew = true;
+    [ObservableProperty] private string _compressPdfPath = string.Empty;
+    [ObservableProperty] private int _compressionLevelIndex = 1;
 
-    [ObservableProperty]
-    private bool _scanAutoCrop = true;
+    [ObservableProperty] private string _repairPdfPath = string.Empty;
 
-    [ObservableProperty]
-    private bool _scanEnhanceContrast = true;
-
-    // 5. Comprimir PDF
-    [ObservableProperty]
-    private string _compressPdfPath = string.Empty;
-
-    [ObservableProperty]
-    private int _compressionLevelIndex = 1; // 0=Extrema, 1=Equilibrada, 2=Alta calidad
-
-    // 6. Reparar PDF
-    [ObservableProperty]
-    private string _repairPdfPath = string.Empty;
-
-    // 7. OCR PDF Local
-    [ObservableProperty]
-    private string _ocrPdfPath = string.Empty;
-
-    [ObservableProperty]
-    private string _ocrLanguage = "spa";
-
-    [ObservableProperty]
-    private int _ocrDpiIndex = 1; // 0=200, 1=300
+    [ObservableProperty] private string _ocrPdfPath = string.Empty;
+    [ObservableProperty] private string _ocrLanguage = "spa";
+    [ObservableProperty] private int _ocrDpiIndex = 1;
 
     public IReadOnlyList<string> OcrLanguageOptions { get; } =
     [
         "spa", "eng", "spa+eng", "fra", "deu", "por", "ita"
     ];
+
+    // --- FASE 4: CONVERTIR A PDF ---
+    public ObservableCollection<PdfFileEntryViewModel> ToPdfImages { get; } = [];
+    [ObservableProperty] private int _toPdfPageSizeIndex = 1; // 0=Fit, 1=A4, 2=Letter
+    [ObservableProperty] private int _toPdfOrientationIndex = 0; // 0=Auto, 1=Portrait, 2=Landscape
+    [ObservableProperty] private int _toPdfMarginIndex = 1; // 0=None, 1=Small, 2=Large
+
+    [ObservableProperty] private string _toPdfDocPath = string.Empty;
+
+    // --- FASE 4: CONVERTIR DESDE PDF ---
+    [ObservableProperty] private string _fromPdfImagesPath = string.Empty;
+    [ObservableProperty] private int _fromPdfImageModeIndex = 0; // 0=RenderPages, 1=ExtractEmbedded
+    [ObservableProperty] private int _fromPdfImageFormatIndex = 0; // 0=PNG, 1=JPG
+    [ObservableProperty] private int _fromPdfImageDpiIndex = 1; // 0=150, 1=300, 2=600
+    [ObservableProperty] private int _fromPdfJpegQuality = 90;
+    [ObservableProperty] private bool _fromPdfPreserveEmbeddedOriginal = false;
+
+    [ObservableProperty] private string _fromPdfOfficePath = string.Empty;
+    [ObservableProperty] private int _fromPdfOfficeTargetIndex = 0; // 0=DOCX, 1=PPTX, 2=XLSX
+    [ObservableProperty] private bool _fromPdfExcelCombineSheets = false;
+
+    [ObservableProperty] private string _fromPdfArchivePath = string.Empty;
+    [ObservableProperty] private int _fromPdfArchiveTargetIndex = 0; // 0=Markdown (.md), 1=PDF/A-2b
 
     public PdfSuiteViewModel(
         EngineDiscoveryService discovery,
@@ -199,6 +201,8 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         _discovery = discovery;
         _organizeService = new PdfOrganizeService(outputResolver);
         _optimizeService = new PdfOptimizeService(discovery, outputResolver);
+        _convertToService = new PdfConvertToService(discovery, outputResolver);
+        _convertFromService = new PdfConvertFromService(discovery, outputResolver);
         _getRouting = getRouting;
         _getBatchFolder = getBatchFolder;
         _appendLog = appendLog;
@@ -224,12 +228,12 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         _allPdfTools.Add(new PdfToolItemViewModel("Optimizar", "Reparar PDF", "Reconstruye tablas XREF y recupera archivos dañados.", "qpdf", "repair", "IconEngine"));
         _allPdfTools.Add(new PdfToolItemViewModel("Optimizar", "OCR PDF Local", "Convierte escaneos en PDF con texto buscable sin nube.", "tesseract", "ocr", "IconPdf"));
 
-        _allPdfTools.Add(new PdfToolItemViewModel("A PDF", "Imágenes a PDF", "JPG, PNG, WEBP, TIFF, HEIC con márgenes y formato (Fase 4).", "magick", "upcoming", "IconImage"));
-        _allPdfTools.Add(new PdfToolItemViewModel("A PDF", "Office y HTML a PDF", "Word, PowerPoint, Excel y HTML a PDF local (Fase 4).", "libreoffice", "upcoming", "IconPdf"));
+        _allPdfTools.Add(new PdfToolItemViewModel("A PDF", "Imágenes a PDF", "JPG, PNG, WEBP, TIFF, HEIC con tamaño de página, orientación y márgenes.", "native", "to_pdf_images", "IconImage"));
+        _allPdfTools.Add(new PdfToolItemViewModel("A PDF", "Office y HTML a PDF", "Word, Excel, PowerPoint (LibreOffice) y HTML con Edge headless.", "native", "to_pdf_docs", "IconPdf"));
 
-        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF a JPG / PNG", "Renderizado con DPI configurable o extraer imágenes (Fase 4).", "poppler", "upcoming", "IconImage"));
-        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF a Word / PPT / Excel", "Exporta a DOCX, PPTX o extrae tablas a XLSX (Fase 4).", "libreoffice", "upcoming", "IconConvert"));
-        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF/A y Markdown", "Archivado PDF/A o exportación limpia a .md (Fase 4).", "ghostscript", "upcoming", "IconPdf"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF a JPG / PNG", "Renderizar páginas (150/300/600 DPI) o extraer imágenes incrustadas.", "poppler", "from_pdf_images", "IconImage"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF a Word / PPT / Excel", "DOCX/PPTX con filtros LibreOffice y tablas XLSX 100 % nativo.", "native", "from_pdf_office", "IconConvert"));
+        _allPdfTools.Add(new PdfToolItemViewModel("Desde PDF", "PDF/A y Markdown", "Exportación limpia a Markdown (nativo) o archivado PDF/A-2b.", "native", "from_pdf_archive_md", "IconPdf"));
 
         _allPdfTools.Add(new PdfToolItemViewModel("Editar", "Rotar, Numerar y Marca de agua", "Rotación, numeración, marca de agua y recorte (Fase 5).", "qpdf", "upcoming", "IconEdit"));
         _allPdfTools.Add(new PdfToolItemViewModel("Editar", "Editor y Formularios", "Anotaciones, texto, formas y rellenado de campos (Fase 5).", "poppler", "upcoming", "IconEdit"));
@@ -258,6 +262,11 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsCompressVisible));
         OnPropertyChanged(nameof(IsRepairVisible));
         OnPropertyChanged(nameof(IsOcrVisible));
+        OnPropertyChanged(nameof(IsToPdfImagesVisible));
+        OnPropertyChanged(nameof(IsToPdfDocsVisible));
+        OnPropertyChanged(nameof(IsFromPdfImagesVisible));
+        OnPropertyChanged(nameof(IsFromPdfOfficeVisible));
+        OnPropertyChanged(nameof(IsFromPdfArchiveMdVisible));
     }
 
     partial void OnLastOutputPathChanged(string? value) => OnPropertyChanged(nameof(HasLastOutput));
@@ -266,11 +275,7 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
     private void FilterPdfCategory(PdfCategoryFilterViewModel? selected)
     {
         if (selected is null) return;
-        foreach (var c in PdfCategories)
-        {
-            c.IsSelected = ReferenceEquals(c, selected);
-        }
-
+        foreach (var c in PdfCategories) c.IsSelected = ReferenceEquals(c, selected);
         ApplyPdfFilter(selected.Name);
     }
 
@@ -281,10 +286,7 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
             ? _allPdfTools
             : _allPdfTools.Where(t => t.Category.Equals(category, StringComparison.OrdinalIgnoreCase));
 
-        foreach (var item in items)
-        {
-            FilteredPdfTools.Add(item);
-        }
+        foreach (var item in items) FilteredPdfTools.Add(item);
     }
 
     [RelayCommand]
@@ -293,7 +295,7 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         if (tool is null) return;
         if (tool.TargetPhase == "upcoming")
         {
-            StatusMessage = $"«{tool.Name}» estará disponible en la siguiente fase.";
+            StatusMessage = $"«{tool.Name}» estará disponible en la Fase 5.";
             return;
         }
 
@@ -306,6 +308,7 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
     [RelayCommand]
     private void BackToCatalog()
     {
+        ReleaseThumbnailsAndCleanupCache();
         ActiveToolId = null;
         ActiveToolTitle = "Suite PDF";
         StatusMessage = string.Empty;
@@ -314,13 +317,10 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
     [RelayCommand]
     private void OpenLastOutput()
     {
-        if (!string.IsNullOrWhiteSpace(LastOutputPath))
-        {
-            _openFileLocation(LastOutputPath);
-        }
+        if (!string.IsNullOrWhiteSpace(LastOutputPath)) _openFileLocation(LastOutputPath);
     }
 
-    // --- 1. UNIR PDF ---
+    // --- FASE 3 COMMANDS ---
     public void AddMergeFiles(IEnumerable<string> paths)
     {
         foreach (var path in paths)
@@ -331,42 +331,19 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
-    private void MoveMergeUp(PdfFileEntryViewModel? item)
-    {
-        if (item is null) return;
-        var idx = MergeFiles.IndexOf(item);
-        if (idx > 0) MergeFiles.Move(idx, idx - 1);
-    }
-
-    [RelayCommand]
-    private void MoveMergeDown(PdfFileEntryViewModel? item)
-    {
-        if (item is null) return;
-        var idx = MergeFiles.IndexOf(item);
-        if (idx >= 0 && idx < MergeFiles.Count - 1) MergeFiles.Move(idx, idx + 1);
-    }
-
-    [RelayCommand]
-    private void RemoveMergeFile(PdfFileEntryViewModel? item)
-    {
-        if (item is not null) MergeFiles.Remove(item);
-    }
+    [RelayCommand] private void MoveMergeUp(PdfFileEntryViewModel? item) { if (item is not null) { var idx = MergeFiles.IndexOf(item); if (idx > 0) MergeFiles.Move(idx, idx - 1); } }
+    [RelayCommand] private void MoveMergeDown(PdfFileEntryViewModel? item) { if (item is not null) { var idx = MergeFiles.IndexOf(item); if (idx >= 0 && idx < MergeFiles.Count - 1) MergeFiles.Move(idx, idx + 1); } }
+    [RelayCommand] private void RemoveMergeFile(PdfFileEntryViewModel? item) { if (item is not null) MergeFiles.Remove(item); }
 
     [RelayCommand]
     private async Task ExecuteMergeAsync()
     {
         if (IsBusy) return;
         IsBusy = true;
-        try
-        {
-            var res = await _organizeService.MergeAsync(MergeFiles.Select(f => f.FullPath).ToList(), _getRouting(), _getBatchFolder());
-            ApplyResult(res);
-        }
+        try { ApplyResult(await _organizeService.MergeAsync(MergeFiles.Select(f => f.FullPath).ToList(), _getRouting(), _getBatchFolder())); }
         finally { IsBusy = false; }
     }
 
-    // --- 2. DIVIDIR / EXTRAER / ELIMINAR ---
     public void SetSplitPdf(string path)
     {
         SplitPdfPath = path;
@@ -394,38 +371,29 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         finally { IsBusy = false; }
     }
 
-    // --- 3. ORGANIZADOR VISUAL ---
     public async Task LoadOrganizePdfAsync(string path)
     {
         if (IsBusy) return;
         IsBusy = true;
         OrganizePdfPath = path;
-        OrganizePages.Clear();
+        ReleaseThumbnailsAndCleanupCache();
         StatusMessage = "Cargando páginas y miniaturas…";
 
         try
         {
-            CleanupThumbCache();
             _lastThumbCacheDir = Path.Combine(Path.GetTempPath(), "recast_thumbs_" + Guid.NewGuid().ToString("N"));
             var poppler = await _discovery.ProbeEngineAsync(EngineCatalog.All.Single(e => e.Id == "poppler"));
             var descriptors = await _organizeService.LoadPageDescriptorsAsync(path, poppler.ResolvedPath, _lastThumbCacheDir);
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                foreach (var desc in descriptors)
-                {
-                    OrganizePages.Add(new PdfPageThumbnailViewModel(desc));
-                }
-
+                foreach (var desc in descriptors) OrganizePages.Add(new PdfPageThumbnailViewModel(desc));
                 StatusMessage = poppler.IsInstalled
-                    ? $"{OrganizePages.Count} páginas cargadas con miniaturas. Arrastra o usa las flechas para reordenar."
-                    : $"{OrganizePages.Count} páginas cargadas (instala Poppler en Motores para ver miniaturas gráficas).";
+                    ? $"{OrganizePages.Count} páginas cargadas con miniaturas. Arrastra o usa las flechas."
+                    : $"{OrganizePages.Count} páginas cargadas (instala Poppler en Motores para miniaturas gráficas).";
             });
         }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Error leyendo PDF: {ex.Message}";
-        }
+        catch (Exception ex) { StatusMessage = $"Error leyendo PDF: {ex.Message}"; }
         finally { IsBusy = false; }
     }
 
@@ -433,71 +401,30 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
     {
         var oldIdx = OrganizePages.IndexOf(dragged);
         var newIdx = OrganizePages.IndexOf(target);
-        if (oldIdx >= 0 && newIdx >= 0 && oldIdx != newIdx)
-        {
-            OrganizePages.Move(oldIdx, newIdx);
-        }
+        if (oldIdx >= 0 && newIdx >= 0 && oldIdx != newIdx) OrganizePages.Move(oldIdx, newIdx);
     }
 
-    [RelayCommand]
-    private void MovePageLeft(PdfPageThumbnailViewModel? page)
-    {
-        if (page is null) return;
-        var idx = OrganizePages.IndexOf(page);
-        if (idx > 0) OrganizePages.Move(idx, idx - 1);
-    }
-
-    [RelayCommand]
-    private void MovePageRight(PdfPageThumbnailViewModel? page)
-    {
-        if (page is null) return;
-        var idx = OrganizePages.IndexOf(page);
-        if (idx >= 0 && idx < OrganizePages.Count - 1) OrganizePages.Move(idx, idx + 1);
-    }
-
-    [RelayCommand]
-    private void RotatePage90(PdfPageThumbnailViewModel? page)
-    {
-        if (page is not null) page.RotationDegrees = (page.RotationDegrees + 90) % 360;
-    }
-
-    [RelayCommand]
-    private void ToggleDeletePage(PdfPageThumbnailViewModel? page)
-    {
-        if (page is not null) page.IsDeleted = !page.IsDeleted;
-    }
+    [RelayCommand] private void MovePageLeft(PdfPageThumbnailViewModel? p) { if (p is not null) { var i = OrganizePages.IndexOf(p); if (i > 0) OrganizePages.Move(i, i - 1); } }
+    [RelayCommand] private void MovePageRight(PdfPageThumbnailViewModel? p) { if (p is not null) { var i = OrganizePages.IndexOf(p); if (i >= 0 && i < OrganizePages.Count - 1) OrganizePages.Move(i, i + 1); } }
+    [RelayCommand] private void RotatePage90(PdfPageThumbnailViewModel? p) { if (p is not null) p.RotationDegrees = (p.RotationDegrees + 90) % 360; }
+    [RelayCommand] private void ToggleDeletePage(PdfPageThumbnailViewModel? p) { if (p is not null) p.IsDeleted = !p.IsDeleted; }
 
     [RelayCommand]
     private async Task SaveOrganizedPdfAsync()
     {
         if (IsBusy || string.IsNullOrWhiteSpace(OrganizePdfPath) || OrganizePages.Count == 0) return;
         IsBusy = true;
-        try
-        {
-            var list = OrganizePages.Select(p => p.ToDescriptor()).ToList();
-            var res = await _organizeService.ApplyVisualOrganizationAsync(OrganizePdfPath, list, _getRouting(), _getBatchFolder());
-            ApplyResult(res);
-        }
+        try { ApplyResult(await _organizeService.ApplyVisualOrganizationAsync(OrganizePdfPath, OrganizePages.Select(p => p.ToDescriptor()).ToList(), _getRouting(), _getBatchFolder())); }
         finally { IsBusy = false; }
     }
 
-    // --- 4. ESCANEO / FOTOS A PDF ---
     public void AddScanImages(IEnumerable<string> paths)
     {
         foreach (var path in paths)
-        {
-            if (File.Exists(path))
-            {
-                ScanImages.Add(new PdfFileEntryViewModel(path, Path.GetExtension(path).TrimStart('.').ToUpperInvariant()));
-            }
-        }
+            if (File.Exists(path)) ScanImages.Add(new PdfFileEntryViewModel(path, Path.GetExtension(path).TrimStart('.').ToUpperInvariant()));
     }
 
-    [RelayCommand]
-    private void RemoveScanImage(PdfFileEntryViewModel? item)
-    {
-        if (item is not null) ScanImages.Remove(item);
-    }
+    [RelayCommand] private void RemoveScanImage(PdfFileEntryViewModel? item) { if (item is not null) ScanImages.Remove(item); }
 
     [RelayCommand]
     private async Task ExecuteScanToPdfAsync()
@@ -507,48 +434,47 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         try
         {
             var magick = await _discovery.ProbeEngineAsync(EngineCatalog.All.Single(e => e.Id == "magick"));
-            var opts = new ScanToPdfOptions(ScanDeskew, ScanAutoCrop, ScanEnhanceContrast);
-            var res = await _organizeService.ScanImagesToPdfAsync(
-                ScanImages.Select(i => i.FullPath).ToList(),
-                opts,
-                _getRouting(),
-                _getBatchFolder(),
-                magick.ResolvedPath);
+            var res = await _organizeService.ScanImagesToPdfAsync(ScanImages.Select(i => i.FullPath).ToList(), new ScanToPdfOptions(ScanDeskew, ScanAutoCrop, ScanEnhanceContrast), _getRouting(), _getBatchFolder(), magick.ResolvedPath);
             ApplyResult(res);
         }
         finally { IsBusy = false; }
     }
 
-    // --- 5. COMPRIMIR PDF ---
     [RelayCommand]
     private async Task ExecuteCompressAsync()
     {
         if (IsBusy || string.IsNullOrWhiteSpace(CompressPdfPath)) return;
         IsBusy = true;
-        try
-        {
-            var level = (PdfCompressionLevel)Math.Clamp(CompressionLevelIndex, 0, 2);
-            var res = await _optimizeService.CompressAsync(CompressPdfPath, level, _getRouting(), _getBatchFolder());
-            ApplyResult(res);
-        }
+        try { ApplyResult(await _optimizeService.CompressAsync(CompressPdfPath, (PdfCompressionLevel)Math.Clamp(CompressionLevelIndex, 0, 2), _getRouting(), _getBatchFolder())); }
         finally { IsBusy = false; }
     }
 
-    // --- 6. REPARAR PDF ---
     [RelayCommand]
     private async Task ExecuteRepairAsync()
     {
         if (IsBusy || string.IsNullOrWhiteSpace(RepairPdfPath)) return;
         IsBusy = true;
+        try { ApplyResult(await _optimizeService.RepairAsync(RepairPdfPath, _getRouting(), _getBatchFolder())); }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DownloadOcrLanguageAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        ProgressPercent = 10;
         try
         {
-            var res = await _optimizeService.RepairAsync(RepairPdfPath, _getRouting(), _getBatchFolder());
+            var res = await _optimizeService.DownloadTrainedDataAsync(
+                OcrLanguage,
+                _discovery.PortableBinDirectory,
+                onProgress: (pct, msg) => Dispatcher.UIThread.Post(() => { ProgressPercent = pct; StatusMessage = msg; }));
             ApplyResult(res);
         }
         finally { IsBusy = false; }
     }
 
-    // --- 7. OCR PDF LOCAL ---
     [RelayCommand]
     private async Task ExecuteOcrAsync()
     {
@@ -558,17 +484,108 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         try
         {
             var dpi = OcrDpiIndex == 0 ? 200 : 300;
-            var res = await _optimizeService.OcrPdfAsync(
-                OcrPdfPath,
-                OcrLanguage,
+            var res = await _optimizeService.OcrPdfAsync(OcrPdfPath, OcrLanguage, dpi, _getRouting(), _getBatchFolder(),
+                onProgress: (pct, msg) => Dispatcher.UIThread.Post(() => { ProgressPercent = pct; StatusMessage = msg; }));
+            ApplyResult(res);
+        }
+        finally { IsBusy = false; }
+    }
+
+    // --- FASE 4: CONVERTIR A PDF ---
+    public void AddToPdfImages(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+            if (File.Exists(path)) ToPdfImages.Add(new PdfFileEntryViewModel(path, Path.GetExtension(path).TrimStart('.').ToUpperInvariant()));
+    }
+
+    [RelayCommand] private void RemoveToPdfImage(PdfFileEntryViewModel? item) { if (item is not null) ToPdfImages.Remove(item); }
+
+    [RelayCommand]
+    private async Task ExecuteToPdfImagesAsync()
+    {
+        if (IsBusy || ToPdfImages.Count == 0) return;
+        IsBusy = true;
+        try
+        {
+            var opts = new ImagesToPdfOptions(
+                (PdfPageSizePreset)Math.Clamp(ToPdfPageSizeIndex, 0, 2),
+                (PdfPageOrientation)Math.Clamp(ToPdfOrientationIndex, 0, 2),
+                (PdfPageMarginPreset)Math.Clamp(ToPdfMarginIndex, 0, 2));
+            ApplyResult(await _convertToService.ImagesToPdfAsync(ToPdfImages.Select(i => i.FullPath).ToList(), opts, _getRouting(), _getBatchFolder()));
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task ExecuteToPdfDocsAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(ToPdfDocPath)) return;
+        IsBusy = true;
+        try
+        {
+            var isHtml = Directory.Exists(ToPdfDocPath) ||
+                         ToPdfDocPath.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
+                         ToPdfDocPath.EndsWith(".htm", StringComparison.OrdinalIgnoreCase);
+
+            var res = isHtml
+                ? await _convertToService.HtmlToPdfAsync(ToPdfDocPath, _getRouting(), _getBatchFolder())
+                : await _convertToService.OfficeToPdfAsync(ToPdfDocPath, _getRouting(), _getBatchFolder());
+            ApplyResult(res);
+        }
+        finally { IsBusy = false; }
+    }
+
+    // --- FASE 4: CONVERTIR DESDE PDF ---
+    [RelayCommand]
+    private async Task ExecuteFromPdfImagesAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(FromPdfImagesPath)) return;
+        IsBusy = true;
+        try
+        {
+            var dpi = FromPdfImageDpiIndex switch { 0 => 150, 2 => 600, _ => 300 };
+            var res = await _convertFromService.PdfToImagesAsync(
+                FromPdfImagesPath,
+                (PdfImageExportMode)Math.Clamp(FromPdfImageModeIndex, 0, 1),
+                (PdfImageFormat)Math.Clamp(FromPdfImageFormatIndex, 0, 1),
                 dpi,
+                FromPdfJpegQuality,
+                FromPdfPreserveEmbeddedOriginal,
                 _getRouting(),
-                _getBatchFolder(),
-                onProgress: (pct, msg) => Dispatcher.UIThread.Post(() =>
-                {
-                    ProgressPercent = pct;
-                    StatusMessage = msg;
-                }));
+                _getBatchFolder());
+            ApplyResult(res);
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task ExecuteFromPdfOfficeAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(FromPdfOfficePath)) return;
+        IsBusy = true;
+        try
+        {
+            var res = FromPdfOfficeTargetIndex switch
+            {
+                0 => await _convertFromService.PdfToOfficeAsync(FromPdfOfficePath, ".docx", _getRouting(), _getBatchFolder()),
+                1 => await _convertFromService.PdfToOfficeAsync(FromPdfOfficePath, ".pptx", _getRouting(), _getBatchFolder()),
+                _ => await _convertFromService.PdfToExcelAsync(FromPdfOfficePath, FromPdfExcelCombineSheets, _getRouting(), _getBatchFolder())
+            };
+            ApplyResult(res);
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task ExecuteFromPdfArchiveMdAsync()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(FromPdfArchivePath)) return;
+        IsBusy = true;
+        try
+        {
+            var res = FromPdfArchiveTargetIndex == 0
+                ? await _convertFromService.PdfToMarkdownAsync(FromPdfArchivePath, _getRouting(), _getBatchFolder())
+                : await _convertFromService.PdfToPdfAAsync(FromPdfArchivePath, _getRouting(), _getBatchFolder());
             ApplyResult(res);
         }
         finally { IsBusy = false; }
@@ -579,10 +596,7 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         StatusMessage = res.Message;
         LastOutputPath = res.OutputPaths.FirstOrDefault();
         _appendLog($"[Suite PDF] {res.Message}");
-        if (!string.IsNullOrWhiteSpace(res.ExecutedCommand))
-        {
-            _appendLog($"$ {res.ExecutedCommand}");
-        }
+        if (!string.IsNullOrWhiteSpace(res.ExecutedCommand)) _appendLog($"$ {res.ExecutedCommand}");
     }
 
     private int SafePageCount(string path)
@@ -591,11 +605,24 @@ public sealed partial class PdfSuiteViewModel : ViewModelBase
         catch { return 0; }
     }
 
-    private void CleanupThumbCache()
+    private void ReleaseThumbnailsAndCleanupCache()
     {
+        foreach (var page in OrganizePages)
+        {
+            page.Dispose();
+        }
+
+        OrganizePages.Clear();
+
         if (!string.IsNullOrWhiteSpace(_lastThumbCacheDir) && Directory.Exists(_lastThumbCacheDir))
         {
             try { Directory.Delete(_lastThumbCacheDir, recursive: true); } catch { }
+            _lastThumbCacheDir = null;
         }
+    }
+
+    public void Dispose()
+    {
+        ReleaseThumbnailsAndCleanupCache();
     }
 }

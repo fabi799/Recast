@@ -105,6 +105,56 @@ public partial class PdfSuiteView : UserControl
         if (paths.Count > 0) Vm.OcrPdfPath = paths[0];
     }
 
+    private async void OnPickToPdfImagesClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var paths = await PickFilesAsync("Seleccionar imágenes", allowMultiple: true, ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.tiff", "*.tif", "*.heic", "*.heif", "*.bmp"]);
+        if (paths.Count > 0) Vm.AddToPdfImages(paths);
+    }
+
+    private async void OnPickToPdfDocClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var paths = await PickFilesAsync("Seleccionar Office o HTML", allowMultiple: false, ["*.docx", "*.doc", "*.rtf", "*.odt", "*.xlsx", "*.xls", "*.ods", "*.pptx", "*.ppt", "*.odp", "*.html", "*.htm"]);
+        if (paths.Count > 0) Vm.ToPdfDocPath = paths[0];
+    }
+
+    private async void OnPickToPdfHtmlFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel is null) return;
+
+        var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Seleccionar carpeta con index.html",
+            AllowMultiple = false
+        });
+        var path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path)) Vm.ToPdfDocPath = path;
+    }
+
+    private async void OnPickFromPdfImagesClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var paths = await PickFilesAsync("Seleccionar PDF", allowMultiple: false, ["*.pdf"]);
+        if (paths.Count > 0) Vm.FromPdfImagesPath = paths[0];
+    }
+
+    private async void OnPickFromPdfOfficeClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var paths = await PickFilesAsync("Seleccionar PDF", allowMultiple: false, ["*.pdf"]);
+        if (paths.Count > 0) Vm.FromPdfOfficePath = paths[0];
+    }
+
+    private async void OnPickFromPdfArchiveClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var paths = await PickFilesAsync("Seleccionar PDF", allowMultiple: false, ["*.pdf"]);
+        if (paths.Count > 0) Vm.FromPdfArchivePath = paths[0];
+    }
+
     private async Task<List<string>> PickFilesAsync(string title, bool allowMultiple, IReadOnlyList<string> patterns)
     {
         var topLevel = TopLevel.GetTopLevel(this);
