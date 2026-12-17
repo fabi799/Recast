@@ -38,10 +38,13 @@ __pycache__/
 *.pyc
 *.pyo
 
-# --- Motores externos locales y modelos OCR (nunca subir al repo) ---
+# --- Motores externos locales, caché de empaquetado y modelos OCR (nunca subir al repo) ---
 /engines/
 /tools/
 /portable-bin/
+packaging/engines-cache/
+dist/setup-staging/
+/portable.mode
 ffmpeg*
 ffprobe*
 ffplay*

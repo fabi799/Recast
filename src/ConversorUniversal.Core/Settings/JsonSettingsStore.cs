@@ -13,24 +13,14 @@ public sealed class JsonSettingsStore
     };
 
     public string SettingsFilePath { get; }
+    public AppRuntimeEnvironment RuntimeEnvironment { get; }
 
-    public JsonSettingsStore(string? customFilePath = null)
+    public JsonSettingsStore(string? customFilePath = null, AppRuntimeEnvironment? runtimeEnv = null)
     {
-        if (!string.IsNullOrWhiteSpace(customFilePath))
-        {
-            SettingsFilePath = customFilePath;
-            return;
-        }
-
-        var portableFlag = Path.Combine(AppContext.BaseDirectory, "portable.flag");
-        if (File.Exists(portableFlag))
-        {
-            SettingsFilePath = Path.Combine(AppContext.BaseDirectory, "config", "settings.json");
-            return;
-        }
-
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        SettingsFilePath = Path.Combine(localAppData, "ConversorUniversal", "settings.json");
+        RuntimeEnvironment = runtimeEnv ?? AppRuntimeEnvironment.CreateDefault();
+        SettingsFilePath = !string.IsNullOrWhiteSpace(customFilePath)
+            ? customFilePath
+            : RuntimeEnvironment.SettingsFilePath;
     }
 
     public AppSettings Load()

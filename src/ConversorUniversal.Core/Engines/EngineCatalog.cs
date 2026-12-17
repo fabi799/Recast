@@ -8,6 +8,13 @@ public enum EngineSource
     StandardWindowsPath = 3
 }
 
+public enum EnginePack
+{
+    Essential = 0,
+    Full = 1,
+    Optional = 2
+}
+
 public sealed record EngineDefinition(
     string Id,
     string DisplayName,
@@ -16,7 +23,14 @@ public sealed record EngineDefinition(
     string CategoriesUnlocked,
     IReadOnlyList<string> VersionArgs,
     bool IsOptional,
-    IReadOnlyList<string> StandardSearchRoots);
+    IReadOnlyList<string> StandardSearchRoots,
+    EnginePack Pack = EnginePack.Essential,
+    string? DirectPortableApiOrUrl = null,
+    string? AssetNamePattern = null,
+    string? ExpectedSha256 = null)
+{
+    public bool SupportsDirectPortableDownload => !string.IsNullOrWhiteSpace(DirectPortableApiOrUrl);
+}
 
 public sealed record EngineStatus(
     EngineDefinition Definition,
@@ -45,7 +59,10 @@ public static class EngineCatalog
             [
                 Path.Combine(ProgramFiles, "FFmpeg"),
                 Path.Combine(LocalAppData, "Microsoft", "WinGet", "Packages")
-            ]),
+            ],
+            Pack: EnginePack.Essential,
+            DirectPortableApiOrUrl: "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest",
+            AssetNamePattern: "ffmpeg-master-latest-win64-gpl.zip"),
         new EngineDefinition(
             Id: "magick",
             DisplayName: "ImageMagick",
@@ -58,7 +75,10 @@ public static class EngineCatalog
             [
                 ProgramFiles,
                 ProgramFilesX86
-            ]),
+            ],
+            Pack: EnginePack.Essential,
+            DirectPortableApiOrUrl: "https://api.github.com/repos/ImageMagick/ImageMagick/releases/latest",
+            AssetNamePattern: "portable-Q16-HDRI-x64.zip"),
         new EngineDefinition(
             Id: "qpdf",
             DisplayName: "QPDF",
@@ -72,7 +92,10 @@ public static class EngineCatalog
                 Path.Combine(ProgramFiles, "qpdf"),
                 Path.Combine(ProgramFilesX86, "qpdf"),
                 Path.Combine(LocalAppData, "Microsoft", "WinGet", "Packages")
-            ]),
+            ],
+            Pack: EnginePack.Essential,
+            DirectPortableApiOrUrl: "https://api.github.com/repos/qpdf/qpdf/releases/latest",
+            AssetNamePattern: "mingw64.zip"),
         new EngineDefinition(
             Id: "ghostscript",
             DisplayName: "Ghostscript",
@@ -85,7 +108,8 @@ public static class EngineCatalog
             [
                 Path.Combine(ProgramFiles, "gs"),
                 Path.Combine(ProgramFilesX86, "gs")
-            ]),
+            ],
+            Pack: EnginePack.Essential),
         new EngineDefinition(
             Id: "poppler",
             DisplayName: "Poppler (pdftoppm)",
@@ -98,33 +122,10 @@ public static class EngineCatalog
             [
                 Path.Combine(ProgramFiles, "poppler"),
                 Path.Combine(LocalAppData, "Microsoft", "WinGet", "Packages")
-            ]),
-        new EngineDefinition(
-            Id: "tesseract",
-            DisplayName: "Tesseract OCR",
-            ExecutableNames: ["tesseract.exe"],
-            WingetId: "UB-Mannheim.TesseractOCR",
-            CategoriesUnlocked: "PDF: OCR local multilingüe (PDF escaneado a PDF buscable)",
-            VersionArgs: ["--version"],
-            IsOptional: false,
-            StandardSearchRoots:
-            [
-                Path.Combine(ProgramFiles, "Tesseract-OCR"),
-                Path.Combine(ProgramFilesX86, "Tesseract-OCR")
-            ]),
-        new EngineDefinition(
-            Id: "libreoffice",
-            DisplayName: "LibreOffice",
-            ExecutableNames: ["soffice.exe"],
-            WingetId: "TheDocumentFoundation.LibreOffice",
-            CategoriesUnlocked: "Documentos Office (DOCX/XLSX/PPTX/ODT) y conversión Office ↔ PDF",
-            VersionArgs: ["--version"],
-            IsOptional: false,
-            StandardSearchRoots:
-            [
-                Path.Combine(ProgramFiles, "LibreOffice", "program"),
-                Path.Combine(ProgramFilesX86, "LibreOffice", "program")
-            ]),
+            ],
+            Pack: EnginePack.Essential,
+            DirectPortableApiOrUrl: "https://api.github.com/repos/oschwartz10612/poppler-windows/releases/latest",
+            AssetNamePattern: ".zip"),
         new EngineDefinition(
             Id: "pandoc",
             DisplayName: "Pandoc",
@@ -137,11 +138,14 @@ public static class EngineCatalog
             [
                 Path.Combine(ProgramFiles, "Pandoc"),
                 Path.Combine(LocalAppData, "Pandoc")
-            ]),
+            ],
+            Pack: EnginePack.Essential,
+            DirectPortableApiOrUrl: "https://api.github.com/repos/jgm/pandoc/releases/latest",
+            AssetNamePattern: "windows-x86_64.zip"),
         new EngineDefinition(
             Id: "7zip",
             DisplayName: "7-Zip",
-            ExecutableNames: ["7z.exe"],
+            ExecutableNames: ["7z.exe", "7zr.exe"],
             WingetId: "7zip.7zip",
             CategoriesUnlocked: "Archivos comprimidos (ZIP, 7Z, TAR, GZ, BZ2, XZ, ZST y extracción desde RAR)",
             VersionArgs: ["--help"],
@@ -150,7 +154,37 @@ public static class EngineCatalog
             [
                 Path.Combine(ProgramFiles, "7-Zip"),
                 Path.Combine(ProgramFilesX86, "7-Zip")
-            ]),
+            ],
+            Pack: EnginePack.Essential,
+            DirectPortableApiOrUrl: "https://www.7-zip.org/a/7zr.exe"),
+        new EngineDefinition(
+            Id: "tesseract",
+            DisplayName: "Tesseract OCR",
+            ExecutableNames: ["tesseract.exe"],
+            WingetId: "UB-Mannheim.TesseractOCR",
+            CategoriesUnlocked: "PDF: OCR local multilingüe (PDF escaneado a PDF buscable)",
+            VersionArgs: ["--version"],
+            IsOptional: false,
+            StandardSearchRoots:
+            [
+                Path.Combine(ProgramFiles, "Tesseract-OCR"),
+                Path.Combine(ProgramFilesX86, "Tesseract-OCR")
+            ],
+            Pack: EnginePack.Full),
+        new EngineDefinition(
+            Id: "libreoffice",
+            DisplayName: "LibreOffice",
+            ExecutableNames: ["soffice.exe"],
+            WingetId: "TheDocumentFoundation.LibreOffice",
+            CategoriesUnlocked: "Documentos Office (DOCX/XLSX/PPTX/ODT) y conversión Office ↔ PDF",
+            VersionArgs: ["--version"],
+            IsOptional: false,
+            StandardSearchRoots:
+            [
+                Path.Combine(ProgramFiles, "LibreOffice", "program"),
+                Path.Combine(ProgramFilesX86, "LibreOffice", "program")
+            ],
+            Pack: EnginePack.Full),
         new EngineDefinition(
             Id: "calibre",
             DisplayName: "Calibre CLI (Opcional)",
@@ -163,7 +197,8 @@ public static class EngineCatalog
             [
                 Path.Combine(ProgramFiles, "Calibre2"),
                 Path.Combine(ProgramFilesX86, "Calibre2")
-            ]),
+            ],
+            Pack: EnginePack.Full),
         new EngineDefinition(
             Id: "git",
             DisplayName: "Git",
@@ -176,6 +211,7 @@ public static class EngineCatalog
             [
                 Path.Combine(ProgramFiles, "Git", "cmd"),
                 Path.Combine(ProgramFilesX86, "Git", "cmd")
-            ])
+            ],
+            Pack: EnginePack.Optional)
     ];
 }

@@ -14,6 +14,7 @@ public sealed partial class EngineItemViewModel : ViewModelBase
     public string CategoriesUnlocked => Definition.CategoriesUnlocked;
     public string WingetId => Definition.WingetId;
     public bool IsOptional => Definition.IsOptional;
+    public string InstallButtonLabel => Definition.SupportsDirectPortableDownload ? "Descargar" : "Instalar";
 
     [ObservableProperty]
     private bool _isInstalled;
@@ -44,7 +45,7 @@ public sealed partial class EngineItemViewModel : ViewModelBase
         ResolvedPathDisplay = status.ResolvedPath ?? "—";
         SourceLabel = status.Source switch
         {
-            EngineSource.PortableBin => "bin/ portable",
+            EngineSource.PortableBin => "bin/ local",
             EngineSource.SystemPath => "PATH sistema",
             EngineSource.StandardWindowsPath => "Ruta Windows",
             _ => "No instalado"
@@ -56,12 +57,23 @@ public sealed partial class EngineItemViewModel : ViewModelBase
 public sealed partial class EnginesViewModel : ViewModelBase
 {
     private readonly EngineDiscoveryService _discovery;
+    private readonly PortableEngineDownloader _downloader;
     private readonly Action<string> _appendLog;
+    private IReadOnlyList<EngineStatus> _lastStatuses = [];
 
     public ObservableCollection<EngineItemViewModel> Engines { get; } = [];
 
     [ObservableProperty]
     private bool _isScanning;
+
+    [ObservableProperty]
+    private bool _isInstallingPack;
+
+    [ObservableProperty]
+    private double _packInstallProgress;
+
+    [ObservableProperty]
+    private string _packInstallStatus = string.Empty;
 
     [ObservableProperty]
     private string _summaryText = "Escaneando motores locales…";
@@ -74,6 +86,7 @@ public sealed partial class EnginesViewModel : ViewModelBase
     public EnginesViewModel(EngineDiscoveryService discovery, Action<string> appendLog)
     {
         _discovery = discovery;
+        _downloader = new PortableEngineDownloader(discovery);
         _appendLog = appendLog;
         _portableBinPath = _discovery.PortableBinDirectory;
 
@@ -89,6 +102,9 @@ public sealed partial class EnginesViewModel : ViewModelBase
         return item?.IsInstalled ?? false;
     }
 
+    public bool HasMissingEssentialEngines =>
+        Engines.Any(e => e.Definition.Pack == EnginePack.Essential && !e.IsInstalled);
+
     [RelayCommand]
     public async Task ScanAsync()
     {
@@ -100,6 +116,8 @@ public sealed partial class EnginesViewModel : ViewModelBase
         try
         {
             var results = await _discovery.ScanAllAsync();
+            _lastStatuses = results;
+
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 foreach (var status in results)
@@ -123,27 +141,64 @@ public sealed partial class EnginesViewModel : ViewModelBase
     [RelayCommand]
     private async Task InstallEngineAsync(EngineItemViewModel? item)
     {
-        if (item is null || item.IsInstalling) return;
+        if (item is null || item.IsInstalling || IsInstallingPack) return;
 
         item.IsInstalling = true;
-        _appendLog($"[winget] Instalando {item.DisplayName} ({item.WingetId})…");
+        _appendLog($"[Motores] Instalando {item.DisplayName} (descarga portable directa / respaldo winget)…");
 
         try
         {
-            var result = await _discovery.InstallWithWingetAsync(
+            var result = await _downloader.InstallBestMethodAsync(
                 item.Definition,
-                line => Dispatcher.UIThread.Post(() => _appendLog($"  {line}")));
+                PortableBinPath,
+                onProgress: (pct, msg) => Dispatcher.UIThread.Post(() =>
+                {
+                    PackInstallProgress = pct;
+                    PackInstallStatus = msg;
+                }),
+                onLogLine: line => Dispatcher.UIThread.Post(() => _appendLog($"  {line}")));
 
-            _appendLog($"$ {result.CommandLineDisplay}");
-            _appendLog(result.IsSuccess
-                ? $"[winget] {item.DisplayName} instalado correctamente. Reescaneando…"
-                : $"[winget] Finalizado con código {result.ExitCode}. Revisa el log técnico.");
-
+            _appendLog($"[Motores] {result.Message}");
             await ScanAsync();
         }
         finally
         {
             item.IsInstalling = false;
+        }
+    }
+
+    public async Task InstallPackAsync(EnginePack pack)
+    {
+        if (IsInstallingPack) return;
+        IsInstallingPack = true;
+        PackInstallProgress = 0;
+        PackInstallStatus = pack == EnginePack.Full
+            ? "Preparando Pack Completo…"
+            : "Preparando Pack Esencial rápido…";
+
+        try
+        {
+            if (_lastStatuses.Count == 0)
+            {
+                await ScanAsync();
+            }
+
+            await _downloader.InstallPackAsync(
+                pack,
+                _lastStatuses,
+                PortableBinPath,
+                onProgress: (pct, msg) => Dispatcher.UIThread.Post(() =>
+                {
+                    PackInstallProgress = pct;
+                    PackInstallStatus = msg;
+                }),
+                onLogLine: line => Dispatcher.UIThread.Post(() => _appendLog($"  {line}")));
+
+            await ScanAsync();
+        }
+        finally
+        {
+            IsInstallingPack = false;
         }
     }
 }

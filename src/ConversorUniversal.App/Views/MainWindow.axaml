@@ -12,6 +12,7 @@
         MinHeight="620"
         DragDrop.AllowDrop="True">
 
+  <Grid>
   <Grid ColumnDefinitions="216,*">
 
     <!-- ===================================================================== -->
@@ -91,12 +92,13 @@
           </Button>
         </StackPanel>
 
-        <!-- Pie discreto -->
+        <!-- Pie discreto con indicador de modo Portable / Instalado -->
         <Border Grid.Row="2" Classes="elevated" Padding="10,8">
-          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
             <Ellipse Width="6" Height="6" Fill="{StaticResource BrushStatusOk}" VerticalAlignment="Center" />
-            <TextBlock Classes="muted" FontSize="11" Text="100 % Local" VerticalAlignment="Center" />
-            <TextBlock Classes="mono muted" FontSize="11" Text="{Binding AppVersion}" Margin="6,0,0,0" VerticalAlignment="Center" />
+            <TextBlock Classes="muted" FontSize="11" Text="{Binding ExecutionModeBadge}" VerticalAlignment="Center" />
+            <TextBlock Classes="muted" FontSize="11" Text="·" VerticalAlignment="Center" />
+            <TextBlock Classes="mono muted" FontSize="11" Text="{Binding AppVersion}" VerticalAlignment="Center" />
           </StackPanel>
         </Border>
       </Grid>
@@ -521,6 +523,12 @@
                 <TextBlock Classes="muted" FontSize="12" Text="{Binding SummaryText}" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenOnboardingCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14" />
+                    <TextBlock Text="Packs rápidos" />
+                  </StackPanel>
+                </Button>
                 <Button Click="OnOpenPortableBinClick" ToolTip.Tip="{Binding PortableBinPath}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource IconFolderOpen}" Width="14" Height="14" />
@@ -559,7 +567,7 @@
                                   CommandParameter="{Binding}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                               <PathIcon Data="{StaticResource IconDownload}" Width="13" Height="13" />
-                              <TextBlock FontSize="12" Text="Instalar" />
+                              <TextBlock FontSize="12" Text="{Binding InstallButtonLabel}" />
                             </StackPanel>
                           </Button>
                           <StackPanel Grid.Column="3" IsVisible="{Binding IsInstalled}" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
@@ -731,5 +739,86 @@
       </Border>
 
     </Grid>
+  </Grid>
+
+  <!-- ======================================================================= -->
+  <!-- ASISTENTE DE PRIMER ARRANQUE (ONBOARDING RÁPIDO EN 1 CLIC)              -->
+  <!-- ======================================================================= -->
+  <Border IsVisible="{Binding ShowOnboarding}" Background="#CC141413" Padding="32">
+    <Border Classes="panel"
+            BorderBrush="{StaticResource BrushBorderStrong}"
+            MaxWidth="620"
+            VerticalAlignment="Center"
+            HorizontalAlignment="Center"
+            Padding="28,24">
+      <StackPanel Spacing="18">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Image Source="avares://Recast/Assets/recast-logo.png" Width="40" Height="40" />
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="Bienvenido a Recast" FontSize="20" FontWeight="Bold" />
+            <TextBlock Classes="muted" FontSize="12" Text="Prepara los motores locales en 1 clic sin permisos de administrador." />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Spacing="10">
+          <!-- Pack Esencial -->
+          <Button HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  Padding="14,12"
+                  BorderBrush="{StaticResource BrushAccentAmber}"
+                  IsEnabled="{Binding !EnginesVm.IsInstallingPack}"
+                  Command="{Binding InstallEssentialPackCommand}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <PathIcon Grid.Column="0" Data="{StaticResource IconDownload}" Width="18" Height="18" Foreground="{StaticResource BrushAccentAmber}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock FontWeight="SemiBold" Text="Pack Esencial rápido (Recomendado)" />
+                <TextBlock Classes="muted" FontSize="12" Text="Descarga portable directa a bin/: Vídeo, Audio, Imágenes, 7-Zip, Pandoc y Suite PDF." TextWrapping="Wrap" />
+              </StackPanel>
+              <Border Grid.Column="2" Classes="badge" VerticalAlignment="Center">
+                <TextBlock Classes="mono" FontSize="10" Foreground="{StaticResource BrushAccentAmber}" Text="1 CLIC" />
+              </Border>
+            </Grid>
+          </Button>
+
+          <!-- Pack Completo -->
+          <Button HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  Padding="14,12"
+                  IsEnabled="{Binding !EnginesVm.IsInstallingPack}"
+                  Command="{Binding InstallFullPackCommand}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <PathIcon Grid.Column="0" Data="{StaticResource IconEngine}" Width="18" Height="18" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock FontWeight="SemiBold" Text="Pack Completo (+ OCR y Office/Ebooks)" />
+                <TextBlock Classes="muted" FontSize="12" Text="Incluye todo lo esencial más Tesseract OCR, LibreOffice y Calibre." TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Button>
+
+          <!-- Omitir -->
+          <Button HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  Padding="14,12"
+                  Background="Transparent"
+                  IsEnabled="{Binding !EnginesVm.IsInstallingPack}"
+                  Command="{Binding DismissOnboardingCommand}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <PathIcon Grid.Column="0" Data="{StaticResource IconPlay}" Width="16" Height="16" Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock FontWeight="Medium" Text="Omitir e instalar bajo demanda" />
+                <TextBlock Classes="muted" FontSize="12" Text="Entra ya a Recast (datos estructurados nativos listos; descarga el resto cuando los necesites)." TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Button>
+        </StackPanel>
+
+        <!-- Progreso de descarga del pack -->
+        <StackPanel IsVisible="{Binding EnginesVm.IsInstallingPack}" Spacing="6">
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding EnginesVm.PackInstallProgress}" Height="5" Foreground="{StaticResource BrushAccentAmber}" Background="{StaticResource BrushBgElevated}" />
+          <TextBlock Classes="mono muted" FontSize="11" Text="{Binding EnginesVm.PackInstallStatus}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Border>
   </Grid>
 </Window>

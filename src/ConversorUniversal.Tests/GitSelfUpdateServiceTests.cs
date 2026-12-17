@@ -107,6 +107,32 @@ public sealed class GitSelfUpdateServiceTests : IDisposable
         Assert.Contains(check.Changelog, line => line.Contains("feat: fase 2 convertidor multimedia"));
     }
 
+    [Fact]
+    public void GenerateSwapScript_PreservesPortableDataAndSupportsSilentSetupInInstalledMode()
+    {
+        var portableScript = GitSelfUpdateService.GenerateSwapScript(
+            sourceDir: @"C:\staging\new",
+            targetDir: @"E:\RecastPortable",
+            backupDir: @"E:\RecastPortable\data\updates\backups\v0.3.0",
+            parentPid: 1234,
+            mode: AppExecutionMode.Portable,
+            isSilentSetupInstaller: false);
+
+        Assert.Contains("portable.mode", portableScript);
+        Assert.Contains("'data', 'bin', 'portable.mode'", portableScript);
+
+        var installedSetupScript = GitSelfUpdateService.GenerateSwapScript(
+            sourceDir: @"C:\staging\new",
+            targetDir: @"C:\Users\User\AppData\Local\Programs\Recast",
+            backupDir: @"C:\Users\User\AppData\Local\Recast\updates\backups\v0.3.0",
+            parentPid: 1234,
+            mode: AppExecutionMode.Installed,
+            isSilentSetupInstaller: true);
+
+        Assert.Contains("/VERYSILENT", installedSetupScript);
+        Assert.Contains("/NORESTART", installedSetupScript);
+    }
+
     public void Dispose()
     {
         ForceDeleteDirectory(_tempRoot);

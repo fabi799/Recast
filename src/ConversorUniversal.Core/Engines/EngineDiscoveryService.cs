@@ -1,20 +1,29 @@
+using ConversorUniversal.Core.Settings;
+
 namespace ConversorUniversal.Core.Engines;
 
 public sealed class EngineDiscoveryService
 {
     private readonly ProcessRunner _runner;
     private readonly string _portableBinDirectory;
+    private readonly string? _bundledBinDirectory;
     private readonly string? _pathOverride;
 
     public EngineDiscoveryService(
         ProcessRunner? runner = null,
         string? portableBinDirectory = null,
-        string? pathOverride = null)
+        string? pathOverride = null,
+        AppRuntimeEnvironment? runtimeEnv = null)
     {
+        var env = runtimeEnv ?? AppRuntimeEnvironment.CreateDefault();
         _runner = runner ?? new ProcessRunner();
         _portableBinDirectory = string.IsNullOrWhiteSpace(portableBinDirectory)
-            ? Path.Combine(AppContext.BaseDirectory, "bin")
+            ? env.EnginesBinDirectory
             : portableBinDirectory;
+        _bundledBinDirectory = string.IsNullOrWhiteSpace(portableBinDirectory) &&
+                               !string.Equals(env.BundledEnginesDirectory, env.EnginesBinDirectory, StringComparison.OrdinalIgnoreCase)
+            ? env.BundledEnginesDirectory
+            : null;
         _pathOverride = pathOverride;
     }
 
@@ -28,12 +37,23 @@ public sealed class EngineDiscoveryService
 
     public async Task<EngineStatus> ProbeEngineAsync(EngineDefinition engine, CancellationToken cancellationToken = default)
     {
-        // 1. Prioridad máxima: carpeta bin/ portable junto al ejecutable
-        var portableMatch = FindInDirectoryTree(_portableBinDirectory, engine.ExecutableNames, maxDepth: 2);
+        // 1. Prioridad máxima: carpeta bin/ de usuario o portable
+        var portableMatch = FindInDirectoryTree(_portableBinDirectory, engine.ExecutableNames, maxDepth: 3);
         if (portableMatch is not null)
         {
             var version = await TryReadVersionAsync(portableMatch, engine.VersionArgs, cancellationToken).ConfigureAwait(false);
             return new EngineStatus(engine, true, portableMatch, EngineSource.PortableBin, version);
+        }
+
+        // 1b. Carpeta bin/ embebida junto al ejecutable (Setup.exe con -IncludeEngines)
+        if (!string.IsNullOrWhiteSpace(_bundledBinDirectory))
+        {
+            var bundledMatch = FindInDirectoryTree(_bundledBinDirectory, engine.ExecutableNames, maxDepth: 3);
+            if (bundledMatch is not null)
+            {
+                var version = await TryReadVersionAsync(bundledMatch, engine.VersionArgs, cancellationToken).ConfigureAwait(false);
+                return new EngineStatus(engine, true, bundledMatch, EngineSource.PortableBin, version);
+            }
         }
 
         // 2. PATH del sistema

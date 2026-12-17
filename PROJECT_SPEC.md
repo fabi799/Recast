@@ -1,7 +1,7 @@
 # PROJECT_SPEC.md — Especificación Viva del Proyecto
 
-**Proyecto:** Conversor Universal + Suite PDF Local (Windows)  
-**Estado:** Fase 1 (`v0.2.0`) — Stack y Dirección Visual APROBADOS + Autoactualización Git integrada
+**Proyecto:** **Recast** — Convertidor Universal + Suite PDF Local (Windows)  
+**Estado:** Fase 2 + Portabilidad total (`v0.3.1`) — Stack y Dirección Visual APROBADOS + Entrega «Instalar y usar»
 
 ---
 
@@ -88,7 +88,21 @@ Módulo dedicado en `ConversorUniversal.Core/Updates` y pestaña **«Actualizaci
   - Al pulsar «Actualizar y reiniciar»: bloquea si existen trabajos activos en cola o cambios sin confirmar (`git status --porcelain`), prepara staging en `%LOCALAPPDATA%\ConversorUniversal\update-staging\`, compila el `.exe` con `dotnet publish -c Release -r win-x64`, respalda los binarios actuales en `%LOCALAPPDATA%\ConversorUniversal\backups\<version>\` y lanza `update-swap.ps1` para realizar el reemplazo atómico y relanzar la app.
 - **Modo 2 — `GitHubRelease` (Releases de repositorio Git sin requerir `.NET SDK`):**
   - Consulta el último release/tag del repositorio Git configurado (API de GitHub Releases o `git ls-remote --tags`), descarga el asset `.exe`/`.zip` en staging, respalda la versión anterior y aplica el reemplazo atómico con reinicio.
-- **Reversión (*Rollback*):** lista los backups locales disponibles en `%LOCALAPPDATA%\ConversorUniversal\backups\` y permite volver a una versión anterior en un clic.
+- **Reversión (*Rollback*):** lista los backups locales disponibles y permite volver a una versión anterior en un clic.
+- **Consciente del modo (Instalado vs. Portable):** en modo Instalado ejecuta actualización silenciosa si el release provee `Setup.exe` (respetando `%AppData%\Recast` y `%LocalAppData%\Recast\bin`); en modo Portable reemplaza binarios de forma atómica preservando siempre `portable.mode`, `data/` y `bin/`.
+
+### 4.6 Portabilidad total, empaquetado «instalar y usar» y Onboarding
+- **Cero requisitos previos en el PC destino:** toda publicación de entrega se compila como **autocontenida (`--self-contained true` para `win-x64`)** para ejecutarse en cualquier Windows 10/11 recién formateado sin instalar .NET 10 Runtime ni configurar `PATH`.
+- **Detección automática de modo (`AppRuntimeEnvironment`):**
+  - **Modo Instalado** (sin marcador `portable.mode`): configuración, workflows y logs en `%AppData%\Recast\`; motores descargados en `%LocalAppData%\Recast\bin\`; nunca se escriben datos de usuario dentro de la carpeta del ejecutable.
+  - **Modo Portable** (presencia de `portable.mode` junto a `Recast.exe`): configuración (`data/config/`), workflows (`data/workflows/`), logs (`data/logs/`), backups (`data/updates/`) y motores (`bin/`) viven en rutas relativas junto al `.exe`, sin rastro en `%AppData%` ni en el Registro (apto para pendrive USB).
+- **Dos entregables oficiales desde `scripts/`:**
+  1. `scripts/build-setup.ps1`: genera instalador **Inno Setup** (`Recast-Setup-<ver>.exe`) sin exigir permisos de administrador por defecto (`%LocalAppData%\Programs\Recast`, opción todos los usuarios), icono `recast.ico`, accesos directos opcionales y desinstalador limpio. Acepta `-IncludeEngines` para incrustar binarios desde `packaging/engines-cache/` (instalador 100 % offline).
+  2. `scripts/build-portable.ps1`: genera carpeta autocontenida con `portable.mode` + `dist/Recast-Portable-<ver>-win-x64.zip`. Acepta `-IncludeEngines`.
+- **Descarga portable directa de motores + Asistente de primer arranque (Onboarding):**
+  - `PortableEngineDownloader` descarga compilaciones portables oficiales (ZIP) directamente a `bin/` sin permisos de administrador ni depender solo de `winget` (usando `winget` solo como respaldo para suites pesadas como LibreOffice).
+  - En el primer arranque, si faltan motores esenciales, ofrece 3 perfiles en 1 clic: *Pack Esencial rápido*, *Pack Completo* y *Omitir e instalar bajo demanda*.
+- **Regla estricta de Git:** `dist/`, `release/`, `packaging/engines-cache/`, `Setup.exe`, ZIPs portables y binarios de motores nunca entran en Git.
 
 ---
 

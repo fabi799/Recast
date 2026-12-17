@@ -46,16 +46,22 @@ public sealed class GitSelfUpdateService
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly ProcessRunner _runner;
+    private readonly AppRuntimeEnvironment _runtimeEnv;
     private readonly string _updateRootDirectory;
 
-    public GitSelfUpdateService(ProcessRunner? runner = null, string? updateRootDirectory = null)
+    public GitSelfUpdateService(
+        ProcessRunner? runner = null,
+        string? updateRootDirectory = null,
+        AppRuntimeEnvironment? runtimeEnv = null)
     {
         _runner = runner ?? new ProcessRunner();
+        _runtimeEnv = runtimeEnv ?? AppRuntimeEnvironment.CreateDefault();
         _updateRootDirectory = string.IsNullOrWhiteSpace(updateRootDirectory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ConversorUniversal")
+            ? _runtimeEnv.UpdatesRootDirectory
             : updateRootDirectory;
     }
 
+    public AppExecutionMode ExecutionMode => _runtimeEnv.Mode;
     public string BackupsDirectory => Path.Combine(_updateRootDirectory, "backups");
     public string StagingDirectory => Path.Combine(_updateRootDirectory, "update-staging");
 
@@ -324,15 +330,31 @@ public sealed class GitSelfUpdateService
                 string? assetUrl = null;
                 if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
                 {
-                    foreach (var asset in assetsProp.EnumerateArray())
+                    var assetsList = assetsProp.EnumerateArray()
+                        .Select(a => (
+                            Name: a.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty,
+                            Url: a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null))
+                        .Where(a => !string.IsNullOrWhiteSpace(a.Url))
+                        .ToList();
+
+                    if (_runtimeEnv.Mode == AppExecutionMode.Installed)
                     {
-                        var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
-                        if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
-                            name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                        {
-                            assetUrl = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
-                            break;
-                        }
+                        assetUrl = assetsList.FirstOrDefault(a =>
+                                a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
+                                a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Url
+                            ?? assetsList.FirstOrDefault(a =>
+                                a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                                a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Url;
+                    }
+                    else
+                    {
+                        assetUrl = assetsList.FirstOrDefault(a =>
+                                a.Name.Contains("portable", StringComparison.OrdinalIgnoreCase) &&
+                                a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).Url
+                            ?? assetsList.FirstOrDefault(a =>
+                                !a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
+                                (a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                                 a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))).Url;
                     }
                 }
 
@@ -446,6 +468,7 @@ public sealed class GitSelfUpdateService
 
         var stagedBinDir = Path.Combine(StagingDirectory, "new");
         RecreateDirectory(stagedBinDir);
+        var isSilentSetupInstaller = false;
 
         if (settings.Mode == GitUpdateMode.GitHubRelease)
         {
@@ -461,7 +484,7 @@ public sealed class GitSelfUpdateService
             {
                 Emit($"Descargando {check.DownloadAssetUrl} ...");
                 using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.2.0"));
+                http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Recast", "0.3.1"));
 
                 var fileName = Path.GetFileName(new Uri(check.DownloadAssetUrl).LocalPath);
                 var downloadPath = Path.Combine(StagingDirectory, fileName);
@@ -471,7 +494,14 @@ public sealed class GitSelfUpdateService
                     await stream.CopyToAsync(fs, cancellationToken).ConfigureAwait(false);
                 }
 
-                if (fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                if (_runtimeEnv.Mode == AppExecutionMode.Installed &&
+                    fileName.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
+                    fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    isSilentSetupInstaller = true;
+                    File.Copy(downloadPath, Path.Combine(stagedBinDir, fileName), overwrite: true);
+                }
+                else if (fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
                     ZipFile.ExtractToDirectory(downloadPath, stagedBinDir, overwriteFiles: true);
                 }
@@ -537,19 +567,22 @@ public sealed class GitSelfUpdateService
             }
         }
 
-        var stagedExe = Path.Combine(stagedBinDir, "Recast.exe");
-        if (!File.Exists(stagedExe))
+        if (!isSilentSetupInstaller)
         {
-            return new UpdateApplyResult(
-                false, false,
-                "No se encontró Recast.exe en la carpeta de staging tras preparar la actualización.",
-                log.ToString());
+            var stagedExe = Path.Combine(stagedBinDir, "Recast.exe");
+            if (!File.Exists(stagedExe))
+            {
+                return new UpdateApplyResult(
+                    false, false,
+                    "No se encontró Recast.exe en la carpeta de staging tras preparar la actualización.",
+                    log.ToString());
+            }
         }
 
         var backupDir = Path.Combine(BackupsDirectory, $"{SanitizeFolderName(currentVersion)}_{DateTime.Now:yyyyMMdd_HHmmss}");
-        var scriptPath = WriteAtomicSwapScript(stagedBinDir, appDirectory, backupDir, Environment.ProcessId);
+        var scriptPath = WriteAtomicSwapScript(stagedBinDir, appDirectory, backupDir, Environment.ProcessId, _runtimeEnv.Mode, isSilentSetupInstaller);
 
-        Emit($"Lanzando reemplazo atómico con backup en: {backupDir}");
+        Emit($"Lanzando reemplazo atómico ({_runtimeEnv.Mode}) con backup en: {backupDir}");
         LaunchSwapScript(scriptPath);
 
         return new UpdateApplyResult(
@@ -595,12 +628,34 @@ public sealed class GitSelfUpdateService
             $"Script: {scriptPath}");
     }
 
-    private string WriteAtomicSwapScript(string sourceDir, string targetDir, string backupDir, int parentPid)
+    public static string GenerateSwapScript(
+        string sourceDir,
+        string targetDir,
+        string backupDir,
+        int parentPid,
+        AppExecutionMode mode,
+        bool isSilentSetupInstaller = false)
     {
-        Directory.CreateDirectory(StagingDirectory);
-        var scriptPath = Path.Combine(StagingDirectory, "update-swap.ps1");
+        if (mode == AppExecutionMode.Installed && isSilentSetupInstaller)
+        {
+            return $$"""
+$ErrorActionPreference = 'Stop'
+$parentPid = {{parentPid}}
+$sourceDir = '{{EscapePsSingleQuoted(sourceDir)}}'
 
-        var script = $$"""
+for ($i = 0; $i -lt 40; $i++) {
+    if (-not (Get-Process -Id $parentPid -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 250
+}
+
+$setup = Get-ChildItem -Path $sourceDir -Filter '*Setup*.exe' -File | Select-Object -First 1
+if ($null -ne $setup) {
+    Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/NORESTART' -Wait
+}
+""";
+        }
+
+        return $$"""
 $ErrorActionPreference = 'Stop'
 $parentPid = {{parentPid}}
 $sourceDir = '{{EscapePsSingleQuoted(sourceDir)}}'
@@ -613,18 +668,35 @@ for ($i = 0; $i -lt 40; $i++) {
 }
 
 New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
-Get-ChildItem -Path $targetDir -File -ErrorAction SilentlyContinue | ForEach-Object {
+Get-ChildItem -Path $targetDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'portable.mode' } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination (Join-Path $backupDir $_.Name) -Force
 }
 
-Copy-Item -Path (Join-Path $sourceDir '*') -Destination $targetDir -Recurse -Force
+# Preservar siempre portable.mode, data/ y bin/ al actualizar
+Get-ChildItem -Path $sourceDir -ErrorAction SilentlyContinue | Where-Object {
+    $_.Name -notin @('data', 'bin', 'portable.mode')
+} | ForEach-Object {
+    Copy-Item -Path $_.FullName -Destination $targetDir -Recurse -Force
+}
 
 $exe = Join-Path $targetDir 'Recast.exe'
 if (Test-Path $exe) {
     Start-Process -FilePath $exe -WorkingDirectory $targetDir
 }
 """;
+    }
 
+    private string WriteAtomicSwapScript(
+        string sourceDir,
+        string targetDir,
+        string backupDir,
+        int parentPid,
+        AppExecutionMode mode = AppExecutionMode.Portable,
+        bool isSilentSetupInstaller = false)
+    {
+        Directory.CreateDirectory(StagingDirectory);
+        var scriptPath = Path.Combine(StagingDirectory, "update-swap.ps1");
+        var script = GenerateSwapScript(sourceDir, targetDir, backupDir, parentPid, mode, isSilentSetupInstaller);
         File.WriteAllText(scriptPath, script, Encoding.UTF8);
         return scriptPath;
     }

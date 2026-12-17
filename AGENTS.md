@@ -5,9 +5,16 @@ Este archivo define las reglas operativas, arquitectura, convenciones y restricc
 ---
 
 ## 1. Propósito y principios no negociables
-- **Producto:** Aplicación de escritorio nativa para Windows compilable a `.exe` (portable y/o instalador NSIS/Inno Setup) que combina un **Convertidor Universal de Archivos** con una **Suite PDF completa al nivel de iLovePDF**, gestión persistente de rutas de entrada/salida, *Watch Folder* y **autoactualización integrada desde Git**.
+- **Producto:** **Recast** (`Recast.exe`) — aplicación de escritorio nativa para Windows compilable a `Setup.exe` y `.zip` portable 100 % autocontenido, que combina un **Convertidor Universal de Archivos** con una **Suite PDF completa al nivel de iLovePDF**, gestión persistente de rutas I/O, *Watch Folder* y **autoactualización integrada desde Git**.
+- **Máxima portabilidad y cero requisitos previos («instalar y usar»):**
+  - Las compilaciones de entrega en `.NET 10` se publican siempre como **autocontenidas (`--self-contained true` para `win-x64`)** para funcionar en cualquier Windows 10/11 recién formateado sin instalar el Runtime de .NET 10.
+  - Nunca hardcodear rutas absolutas del PC de desarrollo; todas las rutas de datos/motores pasan por `AppRuntimeEnvironment`.
+  - **Separación estricta Instalado vs. Portable:**
+    - *Modo Instalado* (sin `portable.mode`): configuración, workflows y logs en `%AppData%\Recast\`; motores descargados en `%LocalAppData%\Recast\bin\`; nunca escribir datos dentro de la carpeta del `.exe`.
+    - *Modo Portable* (`portable.mode` junto a `Recast.exe`): todo en subcarpetas relativas `data/` y `bin/` junto al ejecutable, sin dejar rastro en `%AppData%` ni en el Registro.
+- **Motores locales listos para usar:** priorizar descarga portable directa a `bin/` sin permisos de administrador ni dependencia exclusiva de `winget` (dejando `winget` como respaldo para suites pesadas como LibreOffice), con asistente de primer arranque (*Pack Esencial*, *Pack Completo*, *Omitir bajo demanda*).
 - **100 % Local en operaciones de usuario:** Cero nube, cero telemetría, cero APIs externas, cero envío de archivos a servidores. Toda conversión y operación PDF se ejecuta exclusivamente en la máquina local.
-- **Autoactualización desde Git (opt-in y segura):** La actualización desde Git es estrictamente bajo demanda del usuario (comprobación al iniciar desactivada por defecto). Nunca sube datos del usuario, bloquea la actualización si hay trabajos activos en cola, verifica working tree limpio en modo repo local, genera backup automático antes del reemplazo atómico y ofrece reversión (*rollback*) en un clic.
+- **Autoactualización desde Git (opt-in, segura y consciente del modo):** La actualización desde Git es estrictamente bajo demanda del usuario (`CheckOnStartup = false` por defecto). Detecta modo Instalado vs. Portable para aplicar `Setup.exe /VERYSILENT` o reemplazo atómico sin borrar nunca configuraciones, workflows ni `bin/`. Bloquea la actualización si hay trabajos activos en cola, genera backup automático y ofrece reversión (*rollback*) en un clic.
 - **Seguridad y política no destructiva:** Nunca sobrescribir ni borrar los archivos originales del usuario por defecto. La política anticolisión por defecto es renombrar con sufijo secuencial (`archivo (1).ext`); omitir o sobrescribir solo si el usuario lo activa explícitamente (y nunca sobrescribir el mismo archivo de entrada).
 - **Rutas de Windows:** Soportar de forma segura rutas largas (`\\?\`), UNC (`\\?\UNC\...`), espacios, tildes y caracteres Unicode en todos los módulos y llamadas a subprocesos.
 
@@ -66,8 +73,8 @@ Este archivo define las reglas operativas, arquitectura, convenciones y restricc
 ## 6. Comandos de build, verificación y empaquetado
 - **Desarrollo:** `powershell -ExecutionPolicy Bypass -File scripts/dev.ps1` (o `dotnet run --project src/ConversorUniversal.App/ConversorUniversal.App.csproj`)
 - **Compilación + Tests:** `powershell -ExecutionPolicy Bypass -File scripts/check.ps1` (ejecuta `dotnet build -c Release` + `dotnet test -c Release`)
-- **Compilar `.exe` portable:** `powershell -ExecutionPolicy Bypass -File scripts/build-portable.ps1` (añadir `-SelfContained` para incluir el runtime `.NET 10`)
-- **Preparar instalador Windows:** `powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1`
+- **Compilar versión 100 % Portable (autocontenida + `.zip`):** `powershell -ExecutionPolicy Bypass -File scripts/build-portable.ps1` (añadir `-IncludeEngines` para incluir binarios desde `packaging/engines-cache/` o `-FrameworkDependent` para pruebas locales rápidas)
+- **Compilar `Setup.exe` Windows (autocontenido, sin admin por defecto):** `powershell -ExecutionPolicy Bypass -File scripts/build-setup.ps1` (añadir `-IncludeEngines` para generar un `Setup.exe` 100 % offline)
 
 ---
 
